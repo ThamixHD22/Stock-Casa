@@ -315,8 +315,9 @@ loginForm.addEventListener('submit', async event => {
         showError(loginError, '');
 
     } catch (error) {
-        showError(loginError, 'Correo o contraseña incorrectos.');
-    } finally {
+    console.error('Error de inicio de sesión:', error);
+    showError(loginError, error.message || 'No se pudo iniciar sesión.');
+} finally {
         loginButton.disabled = false;
     }
 });
