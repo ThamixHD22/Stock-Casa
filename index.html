@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La despensa de casa</title>
+<style>
+:root{--fondo:#eef3f1;--caja:#fff;--texto:#16302b;--linea:#cbdad5;--verde:#17695a;--falta:#ffd43b;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--fondo:#10201d;--caja:#182d29;--texto:#e6f1ee;--linea:#33504a;--verde:#2b8f7b;--falta:#e8bd20;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fondo);color:var(--texto);font:16px/1.4 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:20px 14px 60px}
+h1{font:800 2rem/1.1 "Trebuchet MS",system-ui,sans-serif;margin:0 0 16px}
+h2{font-size:1.1rem;margin:22px 0 6px;border-bottom:3px solid var(--verde)}
+input,button{font:inherit;color:inherit;border:1px solid var(--linea);border-radius:8px;background:var(--caja);padding:10px}
+input{width:100%;min-width:0}
+button{cursor:pointer;min-width:44px}
+.principal{background:var(--verde);color:#fff;border:0}
+form{display:grid;gap:8px}
+.fila{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--linea)}
+.fila span{flex:1;overflow-wrap:anywhere}
+.fila b{min-width:2ch;text-align:center}
+.fila b.comprar{background:var(--falta);color:#16302b;border-radius:6px;padding:4px 8px}
+#filtro{width:100%;margin-bottom:8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>La despensa de casa</h1>
+
+<form id="login">
+  <input id="email" type="email" placeholder="Correo de la familia" required>
+  <input id="clave" type="password" placeholder="Contraseña" required>
+  <button class="principal">Entrar</button>
+</form>
+
+<section id="app" hidden>
+  <button id="filtro">Ver solo lo que hay que comprar</button>
+  <form id="nuevo">
+    <input id="nombre" placeholder="Producto (ej: fideos)" required maxlength="60">
+    <input id="categoria" placeholder="Categoría (ej: almacén)" maxlength="30">
+    <button class="principal">Agregar producto</button>
+  </form>
+  <div id="lista">Cargando…</div>
+</section>
+<p id="aviso" role="alert"></p>
+</main>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
+import {getAuth,signInWithEmailAndPassword,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
+import {getFirestore,collection,addDoc,doc,updateDoc,deleteDoc,onSnapshot,increment} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
+
+// PEGÁ ACÁ la configuración de tu proyecto de Firebase
+const firebaseConfig = {
+  apiKey: "TU_API_KEY",
+  authDomain: "TU_PROYECTO.firebaseapp.com",
+  projectId: "TU_PROYECTO",
+  appId: "TU_APP_ID"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app), db = getFirestore(app);
+const productos = collection(db, "productos");
+const $ = id => document.getElementById(id);
+const error = e => $("aviso").textContent = "No se pudo completar: " + e.code;
+let items = [], soloFaltan = false, parar;
+
+$("login").onsubmit = e => {
+  e.preventDefault();
+  $("aviso").textContent = "";
+  signInWithEmailAndPassword(auth, $("email").value, $("clave").value).catch(error);
+};
+
+onAuthStateChanged(auth, user => {
+  $("login").hidden = !!user;
+  $("app").hidden = !user;
+  if (parar) parar();
+  if (user) parar = onSnapshot(productos, snap => {
+    items = snap.docs.map(d => ({id: d.id, ...d.data()}));
+    dibujar();
+  }, error);
+});
+
+$("nuevo").onsubmit = e => {
+  e.preventDefault();
+  addDoc(productos, {
+    nombre: $("nombre").value.trim(),
+    categoria: $("categoria").value.trim().toLowerCase() || "otros",
+    cantidad: 0
+  }).catch(error);
+  $("nombre").value = "";
+};
+
+$("filtro").onclick = () => {
+  soloFaltan = !soloFaltan;
+  $("filtro").textContent = soloFaltan ? "Ver todo" : "Ver solo lo que hay que comprar";
+  dibujar();
+};
+
+function crear(tag, texto, clic) {
+  const el = document.createElement(tag);
+  el.textContent = texto;
+  if (clic) el.onclick = clic;
+  return el;
+}
+
+function dibujar() {
+  const lista = $("lista");
+  lista.textContent = "";
+  const visibles = items
+    .filter(p => !soloFaltan || p.cantidad <= 0)
+    .sort((a, b) => a.categoria.localeCompare(b.categoria) || a.nombre.localeCompare(b.nombre));
+  if (!visibles.length) {
+    lista.append(crear("p", soloFaltan ? "No falta nada." : "Agregá el primer producto."));
+  }
+  let actual;
+  for (const p of visibles) {
+    if (p.categoria !== actual) {
+      actual = p.categoria;
+      lista.append(crear("h2", actual[0].toUpperCase() + actual.slice(1)));
+    }
+    const ref = doc(db, "productos", p.id);
+    const sumar = n => updateDoc(ref, {cantidad: increment(n)}).catch(error);
+    const fila = crear("div", "");
+    fila.className = "fila";
+    const estado = crear("b", p.cantidad > 0 ? p.cantidad : "Comprar");
+    if (p.cantidad <= 0) estado.className = "comprar";
+    const menos = crear("button", "−", () => sumar(-1));
+    menos.disabled = p.cantidad <= 0;
+    const borrar = crear("button", "✕", () => {
+      if (confirm("¿Borrar " + p.nombre + "?")) deleteDoc(ref).catch(error);
+    });
+    borrar.setAttribute("aria-label", "Borrar " + p.nombre);
+    fila.append(crear("span", p.nombre), menos, estado, crear("button", "+", () => sumar(1)), borrar);
+    lista.append(fila);
+  }
+}
+</script>
+</body>
+</html>
