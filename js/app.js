@@ -289,9 +289,22 @@ document.getElementById('add-product-button')
 searchInput.addEventListener('input', renderProducts);
 filterCategory.addEventListener('change', renderProducts);
 
+// Cerrar modal con la X
+document.getElementById('close-modal')
+    .addEventListener('click', closeProductModal);
+
 // Cerrar modal al hacer clic fuera
 productModal.addEventListener('click', event => {
-    if (event.target === productModal) closeProductModal();
+    if (event.target === productModal) {
+        closeProductModal();
+    }
+});
+
+// Cerrar modal con Escape
+document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !productModal.classList.contains('hidden')) {
+        closeProductModal();
+    }
 });
 
 // Inicio de sesión
