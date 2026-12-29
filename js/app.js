@@ -66,11 +66,6 @@ async function loadCategories() {
         filterCategory.innerHTML += `
             <option value="${category.id}">${category.nombre}</option>
         `;
-        // Opción especial para ver productos pendientes
-filterCategory.innerHTML += `
-    <option value="comprar">🛒 COMPRAR</option>
-`;
-        
     });
 }
 
