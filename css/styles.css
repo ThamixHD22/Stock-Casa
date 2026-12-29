@@ -683,6 +683,46 @@ button[type="submit"]:hover,
         padding: 8px 10px;
     }
 
+/* =====================================
+   COLORES DE ACCIONES DE PRODUCTOS
+   ===================================== */
+
+/* Sumar unidades */
+.product-actions button[data-action="plus"] {
+    color: #75d69a;
+    background: #75d69a12;
+    border-color: #75d69a30;
+}
+
+.product-actions button[data-action="plus"]:hover {
+    background: #75d69a25;
+    border-color: #75d69a80;
+}
+
+/* Restar unidades */
+.product-actions button[data-action="minus"] {
+    color: #e5bd72;
+    background: #e5bd7212;
+    border-color: #e5bd7230;
+}
+
+.product-actions button[data-action="minus"]:hover {
+    background: #e5bd7225;
+    border-color: #e5bd7280;
+}
+
+/* Eliminar producto */
+.product-actions button[data-action="delete"] {
+    color: #ed8585;
+    background: #ed858512;
+    border-color: #ed858530;
+}
+
+.product-actions button[data-action="delete"]:hover {
+    background: #ed858525;
+    border-color: #ed858580;
+}
+
     .product-actions button {
         font-size: 12px;
     }
