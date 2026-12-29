@@ -290,20 +290,23 @@ searchInput.addEventListener('input', renderProducts);
 filterCategory.addEventListener('change', renderProducts);
 
 // Cerrar modal con la X
-document.getElementById('close-modal')
-    .addEventListener('click', closeProductModal);
+const closeModalButton = document.getElementById('close-modal');
+
+closeModalButton.onclick = function () {
+    productModal.classList.add('hidden');
+};
 
 // Cerrar modal al hacer clic fuera
-productModal.addEventListener('click', event => {
+productModal.onclick = function (event) {
     if (event.target === productModal) {
-        closeProductModal();
+        productModal.classList.add('hidden');
     }
-});
+};
 
-// Cerrar modal con Escape
-document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !productModal.classList.contains('hidden')) {
-        closeProductModal();
+// Cerrar con Escape
+document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') {
+        productModal.classList.add('hidden');
     }
 });
 
