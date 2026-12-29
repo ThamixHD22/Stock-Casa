@@ -723,37 +723,38 @@ button[type="submit"]:hover,
     border-color: #ed858580;
 }
 
-   /* COLORES DE BOTONES STOCKCASA */
+   /* =====================================
+   STOCKCASA - COLORES DE LOS BOTONES
+   ===================================== */
 
-/* SUMAR - VERDE */
-.product-actions button[data-action="plus"] {
+/* BOTÓN AUMENTAR */
+.product-actions button[data-action="plus"],
+.product-actions button[data-action="plus"]:hover {
     color: #75d69a !important;
-    background-color: rgba(117, 214, 154, 0.12) !important;
+    background: rgba(117, 214, 154, 0.15) !important;
     border: 1px solid #75d69a !important;
 }
 
-/* RESTAR - AMARILLO */
-.product-actions button[data-action="minus"] {
+/* BOTÓN DISMINUIR */
+.product-actions button[data-action="minus"],
+.product-actions button[data-action="minus"]:hover {
     color: #e5bd72 !important;
-    background-color: rgba(229, 189, 114, 0.12) !important;
+    background: rgba(229, 189, 114, 0.15) !important;
     border: 1px solid #e5bd72 !important;
 }
 
-/* ELIMINAR - ROJO */
-.product-actions button[data-action="delete"] {
+/* BOTÓN ELIMINAR */
+.product-actions button[data-action="delete"],
+.product-actions button[data-action="delete"]:hover {
     color: #ed8585 !important;
-    background-color: rgba(237, 133, 133, 0.12) !important;
+    background: rgba(237, 133, 133, 0.15) !important;
     border: 1px solid #ed8585 !important;
 }
 
-/* EDITAR - GRIS */
-.product-actions button[data-action="edit"] {
+/* BOTÓN EDITAR */
+.product-actions button[data-action="edit"],
+.product-actions button[data-action="edit"]:hover {
     color: #eeeeef !important;
-    background-color: #242427 !important;
+    background: #242427 !important;
     border: 1px solid #414146 !important;
-}
-
-    .product-actions button {
-        font-size: 12px;
-    }
 }
