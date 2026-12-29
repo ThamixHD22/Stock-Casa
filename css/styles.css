@@ -549,6 +549,39 @@ button[type="submit"]:hover,
         padding: 25px;
     }
 
+   /* Botón elegante para descargar PDF */
+.pdf-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px 18px;
+    background: #f2f2f2;
+    color: #111;
+    border: 1px solid #f2f2f2;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.pdf-button svg {
+    width: 19px;
+    height: 19px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.pdf-button:hover {
+    background: #d5d5d5;
+    border-color: #d5d5d5;
+    transform: translateY(-1px);
+}
+
     .logout-button {
         font-size: 12px;
     }
