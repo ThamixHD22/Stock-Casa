@@ -157,6 +157,140 @@ function renderShoppingList() {
     `).join('');
 }
 
+
+// Generar PDF de la lista de compras
+function exportShoppingPDF() {
+
+    // Solo incluir productos con 0 o 1 unidades
+    const shoppingProducts = products.filter(product =>
+        Number(product.cantidad) <= 1
+    );
+
+    const printWindow = window.open('', '_blank');
+
+    if (!printWindow) {
+        showToast('Permití las ventanas emergentes para generar el PDF');
+        return;
+    }
+
+    const today = new Date().toLocaleDateString('es-AR');
+
+    const rows = shoppingProducts.map(product => `
+        <tr>
+            <td>${escapeHTML(product.nombre)}</td>
+            <td>${escapeHTML(product.categorias?.nombre || 'Sin categoría')}</td>
+            <td>${product.cantidad} ${escapeHTML(product.unidad)}</td>
+            <td class="check"></td>
+        </tr>
+    `).join('');
+
+    printWindow.document.write(`
+        <!DOCTYPE html>
+        <html lang="es">
+        <head>
+            <meta charset="UTF-8">
+            <title>Lista de compras - StockCasa</title>
+
+            <style>
+                body {
+                    font-family: Arial, sans-serif;
+                    color: #222;
+                    padding: 30px;
+                }
+
+                h1 {
+                    text-align: center;
+                    margin-bottom: 5px;
+                }
+
+                .date {
+                    text-align: center;
+                    color: #666;
+                    margin-bottom: 30px;
+                }
+
+                table {
+                    width: 100%;
+                    border-collapse: collapse;
+                }
+
+                th, td {
+                    border: 1px solid #ccc;
+                    padding: 12px;
+                    text-align: left;
+                }
+
+                th {
+                    background: #eee;
+                }
+
+                .check {
+                    width: 65px;
+                    height: 30px;
+                }
+
+                .summary {
+                    margin-top: 25px;
+                    font-weight: bold;
+                }
+
+                .empty {
+                    text-align: center;
+                    padding: 30px;
+                }
+
+                @media print {
+                    body {
+                        padding: 10px;
+                    }
+                }
+            </style>
+        </head>
+
+        <body>
+            <h1>STOCKCASA</h1>
+            <p class="date">LISTA DE COMPRAS - ${today}</p>
+
+            ${
+                shoppingProducts.length > 0
+                ? `
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Producto</th>
+                                <th>Categoría</th>
+                                <th>Cantidad actual</th>
+                                <th>Comprado</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${rows}
+                        </tbody>
+                    </table>
+                `
+                : '<p class="empty">¡No hay productos para comprar!</p>'
+            }
+
+            <p class="summary">
+                Total de productos: ${shoppingProducts.length}
+            </p>
+        </body>
+        </html>
+    `);
+
+    printWindow.document.close();
+    printWindow.focus();
+
+    setTimeout(() => {
+        printWindow.print();
+    }, 300);
+}
+
+// Conectar botón de descarga
+document.getElementById('export-shopping-pdf')
+    .addEventListener('click', exportShoppingPDF);
+
+
 // Actualizar contadores
 function updateCounters() {
     document.getElementById('total-products').textContent = products.length;
