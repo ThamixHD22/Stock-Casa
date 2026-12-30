@@ -242,18 +242,55 @@ export function getNextMidnightProjection(nivel, commissionDaily = 0) {
 }
 
 export const MEMBER_ACCENTS = [
-    { hex: '#818cf8', bg: 'rgba(129, 140, 248, 0.06)', border: 'rgba(129, 140, 248, 0.28)' },
-    { hex: '#34d399', bg: 'rgba(52, 211, 153, 0.06)', border: 'rgba(52, 211, 153, 0.28)' },
-    { hex: '#fbbf24', bg: 'rgba(251, 191, 36, 0.06)', border: 'rgba(251, 191, 36, 0.28)' },
-    { hex: '#f472b6', bg: 'rgba(244, 114, 182, 0.06)', border: 'rgba(244, 114, 182, 0.28)' },
     { hex: '#38bdf8', bg: 'rgba(56, 189, 248, 0.06)', border: 'rgba(56, 189, 248, 0.28)' },
-    { hex: '#a78bfa', bg: 'rgba(167, 139, 250, 0.06)', border: 'rgba(167, 139, 250, 0.28)' },
-    { hex: '#fb923c', bg: 'rgba(251, 146, 60, 0.06)', border: 'rgba(251, 146, 60, 0.28)' },
-    { hex: '#2dd4bf', bg: 'rgba(45, 212, 191, 0.06)', border: 'rgba(45, 212, 191, 0.28)' }
+    { hex: '#fbbf24', bg: 'rgba(251, 191, 36, 0.06)', border: 'rgba(251, 191, 36, 0.28)' },
+    { hex: '#2dd4bf', bg: 'rgba(45, 212, 191, 0.06)', border: 'rgba(45, 212, 191, 0.28)' },
+    { hex: '#818cf8', bg: 'rgba(129, 140, 248, 0.06)', border: 'rgba(129, 140, 248, 0.28)' },
+    { hex: '#fb923c', bg: 'rgba(251, 146, 60, 0.06)', border: 'rgba(251, 146, 60, 0.28)' }
 ];
 
-export function getMemberAccent(index) {
-    return MEMBER_ACCENTS[index % MEMBER_ACCENTS.length];
+const NAMED_MEMBER_ACCENTS = {
+    pablo: { hex: '#e4e4e7', bg: 'rgba(244, 244, 245, 0.07)', border: 'rgba(244, 244, 245, 0.34)' },      // Blanco
+    gusti: { hex: '#f87171', bg: 'rgba(248, 113, 113, 0.08)', border: 'rgba(248, 113, 113, 0.36)' },    // Rojo
+    gustavo: { hex: '#f87171', bg: 'rgba(248, 113, 113, 0.08)', border: 'rgba(248, 113, 113, 0.36)' },  // Rojo
+    sandra: { hex: '#f472b6', bg: 'rgba(244, 114, 182, 0.08)', border: 'rgba(244, 114, 182, 0.36)' },   // Rosa
+    flor: { hex: '#16a34a', bg: 'rgba(21, 128, 61, 0.13)', border: 'rgba(22, 163, 74, 0.40)' },        // Verde oscuro
+    florencia: { hex: '#16a34a', bg: 'rgba(21, 128, 61, 0.13)', border: 'rgba(22, 163, 74, 0.40)' },   // Verde oscuro
+    micaela: { hex: '#a855f7', bg: 'rgba(168, 85, 247, 0.08)', border: 'rgba(168, 85, 247, 0.36)' }    // Morado
+};
+
+export function getMemberAccent(index, name = '') {
+    const key = String(name || '').trim().toLowerCase();
+    if (key && NAMED_MEMBER_ACCENTS[key]) {
+        return NAMED_MEMBER_ACCENTS[key];
+    }
+    for (const [prefix, accent] of Object.entries(NAMED_MEMBER_ACCENTS)) {
+        if (key && key.startsWith(prefix)) return accent;
+    }
+    return MEMBER_ACCENTS[Math.abs(index) % MEMBER_ACCENTS.length];
+}
+
+export function getMemberAccentByName(name, membersList = []) {
+    const key = String(name || '').trim().toLowerCase();
+    if (!key) return null;
+    const idx = membersList.findIndex(m => m.nombre.trim().toLowerCase() === key);
+    return getMemberAccent(idx >= 0 ? idx : 0, key);
+}
+
+export function sortKcdMembers(members) {
+    const priority = name => {
+        const n = String(name || '').trim().toLowerCase();
+        if (n === 'pablo' || n.startsWith('pablo ')) return 0;
+        if (n === 'gusti' || n === 'gustavo' || n.startsWith('gustav')) return 1;
+        return 2;
+    };
+    return [...members].sort((a, b) => {
+        const pa = priority(a.nombre);
+        const pb = priority(b.nombre);
+        if (pa !== pb) return pa - pb;
+        if (a.nivel !== b.nivel) return b.nivel.localeCompare(a.nivel);
+        return a.nombre.localeCompare(b.nombre, 'es');
+    });
 }
 
 /**
