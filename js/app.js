@@ -43,6 +43,8 @@ import {
     getMaxWithdrawableTier,
     getMemberCommissionBreakdown,
     getMemberAccent,
+    getMemberAccentByName,
+    sortKcdMembers,
     getWithdrawalProjection,
     WORKING_DAYS_PER_WEEK,
     isKcdUsingLocal,
@@ -1808,7 +1810,7 @@ async function loadKcdData() {
             }
         }
 
-        kcdMembers = members;
+        kcdMembers = sortKcdMembers(members);
         kcdInvestments = investments;
         kcdLoaded = true;
 
@@ -1940,8 +1942,13 @@ function renderKcdInvestments() {
                 ? '¡Ya se puede cobrar!'
                 : (calc.daysRemaining === 1 ? 'Falta 1 día' : `Faltan ${calc.daysRemaining} días`));
 
+        const ownerAccent = inv.titular ? getMemberAccentByName(inv.titular, kcdMembers) : null;
+        const cardStyle = ownerAccent
+            ? `style="background: linear-gradient(160deg, ${ownerAccent.bg}, var(--surface) 65%); border-color: ${ownerAccent.border};"`
+            : '';
+
         const titularHTML = inv.titular
-            ? `<span class="freq-badge">👤 ${escapeHTML(inv.titular)}</span>`
+            ? `<span class="freq-badge"><span class="proj-dot" style="display:inline-block; margin-right:5px; background:${ownerAccent?.hex || '#818cf8'};"></span>${escapeHTML(inv.titular)}</span>`
             : '';
 
         const notesHTML = inv.notas
@@ -1949,7 +1956,7 @@ function renderKcdInvestments() {
             : '';
 
         return `
-            <article class="finance-card ${isCollected ? 'is-paid' : ''}">
+            <article class="finance-card ${isCollected ? 'is-paid' : ''}" ${cardStyle}>
                 <div>
                     <div class="finance-card-top">
                         <h3>${escapeHTML(inv.nombre)}</h3>
@@ -2032,7 +2039,7 @@ function renderKcdMembers() {
     const effectiveWeekDays = Math.max(0, WORKING_DAYS_PER_WEEK - weekHolidays);
 
     kcdMembersList.innerHTML = kcdMembers.map((member, index) => {
-        const accent = getMemberAccent(index);
+        const accent = getMemberAccent(index, member.nombre);
         const initial = (member.nombre || '?').trim().charAt(0).toUpperCase();
         const info = getLevelInfo(member.nivel);
         const comm = getMemberCommissionBreakdown(member, kcdMembers);
@@ -2643,7 +2650,7 @@ function renderKcdWithdrawProjection() {
     }
 
     const memberColorMap = new Map(
-        kcdMembers.map((m, idx) => [m.id, getMemberAccent(idx)])
+        kcdMembers.map((m, idx) => [m.id, getMemberAccent(idx, m.nombre)])
     );
 
     const renderDayCard = (title, nivel, proj) => {
