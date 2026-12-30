@@ -1895,16 +1895,19 @@ function renderKcdSummary() {
     let capitalSum = 0;
     let returnSum = 0;
     let profitSum = 0;
-    let earliest = null;
+    const calculatedActive = activeInvs.map(inv => ({
+        inv,
+        calc: calculateInvestment(inv.monto, inv.plazo_dias, inv.rendimiento_diario, inv.fecha_inicio)
+    }));
 
-    activeInvs.forEach(inv => {
-        const calc = calculateInvestment(inv.monto, inv.plazo_dias, inv.rendimiento_diario, inv.fecha_inicio);
+    let earliest = null;
+    calculatedActive.forEach(({ calc }) => {
         capitalSum += calc.capital;
         returnSum += calc.totalReturn;
         profitSum += calc.totalGain;
 
         if (!earliest || calc.daysRemaining < earliest.daysRemaining) {
-            earliest = { nombre: inv.nombre, ...calc };
+            earliest = calc;
         }
     });
 
@@ -1918,11 +1921,27 @@ function renderKcdSummary() {
     document.getElementById('kcd-profit-total').textContent = `+ ${formatCurrency(profitSum)} ganancia`;
 
     if (earliest) {
-        document.getElementById('kcd-next-payout').textContent = earliest.payoutDateFormatted;
+        const sameDayInvs = calculatedActive.filter(
+            x => x.calc.payoutDateStr === earliest.payoutDateStr
+        );
+        const sameDayTotal = sameDayInvs.reduce((s, x) => s + x.calc.totalReturn, 0);
+        const sameDayNet = getNetAfterFee(sameDayTotal);
+
+        document.getElementById('kcd-next-payout').innerHTML =
+            `${formatCurrency(sameDayTotal)} <span class="net-inline">(${formatCurrency(sameDayNet)} neto -10%)</span>`;
+
         const when = earliest.daysRemaining <= 0
             ? '¡Lista para cobrar!'
             : (earliest.daysRemaining === 1 ? 'Falta 1 día' : `Faltan ${earliest.daysRemaining} días`);
-        document.getElementById('kcd-next-payout-name').textContent = `${earliest.nombre} · ${when}`;
+
+        const names = sameDayInvs
+            .map(x => x.inv.titular ? `${x.inv.nombre} (${x.inv.titular})` : x.inv.nombre)
+            .join(' + ');
+
+        document.getElementById('kcd-next-payout-name').textContent =
+            sameDayInvs.length > 1
+                ? `${earliest.payoutDateFormatted} · ${when} · ${sameDayInvs.length} inv.: ${names}`
+                : `${earliest.payoutDateFormatted} · ${when} · ${names}`;
     } else {
         document.getElementById('kcd-next-payout').textContent = '—';
         document.getElementById('kcd-next-payout-name').textContent = 'Sin fondos activos';
