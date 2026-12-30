@@ -29,6 +29,7 @@ import {
     deleteKcdInvestment,
     getLevelInfo,
     getDailyIncome,
+    getNetAfterFee,
     getNextWithdrawInfo,
     calculateInvestment,
     isKcdUsingLocal,
@@ -1603,7 +1604,9 @@ async function loadKcdData() {
 
 function renderKcdSummary() {
     const dailyTotal = kcdMembers.reduce((sum, m) => sum + getDailyIncome(m.nivel), 0);
-    document.getElementById('kcd-daily-total').textContent = formatCurrency(dailyTotal);
+    const dailyNet = getNetAfterFee(dailyTotal);
+    document.getElementById('kcd-daily-total').innerHTML =
+        `${formatCurrency(dailyTotal)} <span class="net-inline">(${formatCurrency(dailyNet)} neto -10%)</span>`;
     document.getElementById('kcd-members-count').textContent =
         kcdMembers.length === 1 ? '1 miembro activo' : `${kcdMembers.length} miembros activos`;
 
@@ -1628,7 +1631,9 @@ function renderKcdSummary() {
     document.getElementById('kcd-active-inv-count').textContent =
         activeInvs.length === 1 ? '1 fondo activo' : `${activeInvs.length} fondos activos`;
 
-    document.getElementById('kcd-return-total').textContent = formatCurrency(returnSum);
+    const returnNet = getNetAfterFee(returnSum);
+    document.getElementById('kcd-return-total').innerHTML =
+        `${formatCurrency(returnSum)} <span class="net-inline">(${formatCurrency(returnNet)} neto -10%)</span>`;
     document.getElementById('kcd-profit-total').textContent = `+ ${formatCurrency(profitSum)} ganancia`;
 
     if (earliest) {
@@ -1716,6 +1721,7 @@ function renderKcdInvestments() {
                         <div>
                             <span class="inv-payout-label">Total a cobrar</span>
                             <span class="inv-payout-value">${formatCurrency(calc.totalReturn)}</span>
+                            <span class="net-sub">Al retirar (-10%): ${formatCurrency(getNetAfterFee(calc.totalReturn))}</span>
                         </div>
                         <div class="inv-payout-date">
                             <strong>${calc.payoutDateFormatted}</strong>
@@ -1769,7 +1775,9 @@ function renderKcdMembers() {
     kcdMembersList.innerHTML = kcdMembers.map(member => {
         const info = getLevelInfo(member.nivel);
         const daily = getDailyIncome(member.nivel);
+        const dailyNet = getNetAfterFee(daily);
         const weekly = daily * 7;
+        const weeklyNet = getNetAfterFee(weekly);
         const withdraw = getNextWithdrawInfo(member.nivel);
         const notesHTML = member.notas
             ? `<p class="product-notes">📝 ${escapeHTML(member.notas)}</p>`
@@ -1793,10 +1801,12 @@ function renderKcdMembers() {
                         <div class="kcd-mini-box">
                             <span>Por día (${info.tasksPerDay} × $${info.perTask})</span>
                             <strong>${formatCurrency(daily)}</strong>
+                            <small class="net-sub">Neto -10%: ${formatCurrency(dailyNet)}</small>
                         </div>
                         <div class="kcd-mini-box">
                             <span>Semanal (7d)</span>
                             <strong>${formatCurrency(weekly)}</strong>
+                            <small class="net-sub">Neto -10%: ${formatCurrency(weeklyNet)}</small>
                         </div>
                     </div>
 
