@@ -2549,3 +2549,129 @@ body.tv-mode *:focus-visible {
         grid-template-columns: 1fr;
     }
 }
+
+
+/* =========================================
+   FINANZAS 5 KPIs + LISTA DE COMPRAS PROLIJA
+   ========================================= */
+
+.stats-grid.five-cols {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+@media (max-width: 960px) {
+    .stats-grid.five-cols {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .stats-grid.five-cols .stat-card:last-child {
+        grid-column: span 2;
+    }
+}
+
+.shopping-group {
+    margin-bottom: 18px;
+}
+
+.shopping-group:last-child {
+    margin-bottom: 0;
+}
+
+.shopping-group-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 11px;
+    margin-bottom: 6px;
+    background: var(--surface-light);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--text-secondary);
+}
+
+.shopping-group-count {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+}
+
+.shopping-item-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.shopping-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--surface-light);
+    border: 1px solid var(--border);
+    padding: 4px 6px;
+    border-radius: 10px;
+}
+
+.shopping-step-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--warning);
+    font-size: 16px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.shopping-step-btn.plus {
+    color: var(--success);
+}
+
+.shopping-step-btn:hover:not(:disabled) {
+    border-color: var(--border-hover);
+    background: var(--surface-hover);
+}
+
+.shopping-edit-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.shopping-edit-btn:hover {
+    border-color: var(--border-hover);
+    background: var(--surface-hover);
+}
+
+body.tv-mode .shopping-step-btn,
+body.tv-mode .shopping-edit-btn {
+    display: none !important;
+}
+
+@media (max-width: 640px) {
+    .shopping-item {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+
+    .shopping-item-right {
+        justify-content: flex-end;
+    }
+}
