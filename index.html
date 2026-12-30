@@ -107,6 +107,13 @@
                     </svg>
                     <span>Finanzas</span>
                 </button>
+                <button type="button" class="nav-tab" data-section="kcd">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/>
+                        <polyline points="16 7 22 7 22 13"/>
+                    </svg>
+                    <span>KCD</span>
+                </button>
             </nav>
 
             <div class="topbar-actions">
@@ -485,6 +492,115 @@
                 </section>
             </div>
 
+            <!-- ==========================================
+                 VISTA 3: KCD E INVERSIONES
+                 ========================================== -->
+            <div id="view-kcd" class="hidden">
+
+                <div id="kcd-sync-banner" class="sync-banner hidden">
+                    <div class="sync-banner-text">
+                        <strong>Modo local activo en KCD:</strong> Para sincronizar equipo e inversiones entre teléfono y PC, creá las tablas en Supabase.
+                    </div>
+                    <button type="button" id="copy-kcd-sql-btn" class="secondary-button">
+                        Copiar SQL para Supabase
+                    </button>
+                </div>
+
+                <section class="welcome finance-welcome">
+                    <div class="welcome-text">
+                        <p class="eyebrow">KCD &amp; RENDIMIENTOS</p>
+                        <h1>Equipo KCD e Inversiones</h1>
+                        <p>Controlá tareas diarias, días de retiro (Martes P2 / Jueves P3) y vencimientos de fondos.</p>
+                    </div>
+                </section>
+
+                <!-- KPIs KCD -->
+                <section class="stats-grid" aria-label="Resumen KCD e inversiones">
+                    <article class="stat-card success">
+                        <div class="stat-header">
+                            <span class="stat-label">Equipo / día</span>
+                            <span class="stat-icon ok">⚡</span>
+                        </div>
+                        <h2 id="kcd-daily-total">$ 0</h2>
+                        <p id="kcd-members-count">0 miembros activos</p>
+                    </article>
+
+                    <article class="stat-card">
+                        <div class="stat-header">
+                            <span class="stat-label">Capital activo</span>
+                            <span class="stat-icon neutral">💼</span>
+                        </div>
+                        <h2 id="kcd-invested-total">$ 0</h2>
+                        <p id="kcd-active-inv-count">0 fondos activos</p>
+                    </article>
+
+                    <article class="stat-card warning">
+                        <div class="stat-header">
+                            <span class="stat-label">A cobrar (total)</span>
+                            <span class="stat-icon warn">📈</span>
+                        </div>
+                        <h2 id="kcd-return-total">$ 0</h2>
+                        <p id="kcd-profit-total">+ $ 0 ganancia</p>
+                    </article>
+
+                    <article class="stat-card">
+                        <div class="stat-header">
+                            <span class="stat-label">Próximo cobro</span>
+                            <span class="stat-icon neutral">📅</span>
+                        </div>
+                        <h2 id="kcd-next-payout">—</h2>
+                        <p id="kcd-next-payout-name">Sin fondos activos</p>
+                    </article>
+                </section>
+
+                <!-- BLOQUE: FONDOS DE INVERSIÓN -->
+                <section class="kcd-block">
+                    <div class="section-heading">
+                        <div>
+                            <h2>📈 Fondos de Inversión</h2>
+                            <p class="shopping-description">
+                                Cálculo automático de ganancia diaria y fecha de cobro (plazo + 1 día).
+                            </p>
+                        </div>
+
+                        <button type="button" id="add-kcd-inv-btn" class="btn-primary">
+                            + Nueva inversión
+                        </button>
+                    </div>
+
+                    <div id="kcd-inv-pills" class="category-pills" role="tablist" aria-label="Filtrar inversiones">
+                        <button type="button" class="pill-btn active" data-inv-filter="activa">⏳ Activas</button>
+                        <button type="button" class="pill-btn" data-inv-filter="cobrada">✓ Cobradas</button>
+                        <button type="button" class="pill-btn" data-inv-filter="">Todas</button>
+                    </div>
+
+                    <div id="kcd-investments-list" class="finances-grid">
+                        <p class="empty-state">Cargando inversiones...</p>
+                    </div>
+                </section>
+
+                <!-- BLOQUE: EQUIPO KCD Y RETIROS -->
+                <section class="kcd-block kcd-team-block">
+                    <div class="section-heading">
+                        <div>
+                            <h2>👥 Equipo KCD y Retiros</h2>
+                            <p class="shopping-description">
+                                P2: $480 × 10 tareas ($4.800/día · Retiro Martes 9:30–17:30) · P3: $800 × 20 tareas ($16.000/día · Retiro Jueves 9:30–17:30)
+                            </p>
+                        </div>
+
+                        <button type="button" id="add-kcd-member-btn" class="secondary-button">
+                            + Agregar miembro
+                        </button>
+                    </div>
+
+                    <div id="kcd-members-list" class="finances-grid">
+                        <p class="empty-state">Cargando equipo...</p>
+                    </div>
+                </section>
+
+            </div>
+
         </main>
 
         <!-- NAVEGACIÓN INFERIOR PARA MÓVIL -->
@@ -509,6 +625,14 @@
             <button type="button" class="mobile-nav-item fab-center" id="mobile-add-btn" aria-label="Agregar">
                 <span class="fab-circle">+</span>
                 <span>Agregar</span>
+            </button>
+
+            <button type="button" class="mobile-nav-item" data-mobile-section="kcd">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/>
+                    <polyline points="16 7 22 7 22 13"/>
+                </svg>
+                <span>KCD</span>
             </button>
 
             <button type="button" class="mobile-nav-item" data-mobile-section="shopping">
@@ -681,6 +805,117 @@
                     </button>
 
                     <p id="finance-form-error" class="error-message" role="alert"></p>
+                </form>
+            </div>
+        </div>
+
+        <!-- MODAL DE MIEMBRO KCD -->
+        <div id="kcd-member-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="kcd-member-modal-title">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 id="kcd-member-modal-title">Agregar miembro KCD</h2>
+                    <button id="close-kcd-member-modal" type="button" aria-label="Cerrar modal">✕</button>
+                </div>
+
+                <form id="kcd-member-form">
+                    <input type="hidden" id="kcd-member-id">
+
+                    <div class="field-group">
+                        <label for="kcd-member-name">Nombre</label>
+                        <input type="text" id="kcd-member-name" placeholder="Ej. Gusti, Pablo..." required>
+                    </div>
+
+                    <div class="field-group">
+                        <label for="kcd-member-level">Nivel en KCD</label>
+                        <select id="kcd-member-level" required>
+                            <option value="P3">P3 — $800 × 20 tareas ($16.000/día · Retira Jueves)</option>
+                            <option value="P2">P2 — $480 × 10 tareas ($4.800/día · Retira Martes)</option>
+                            <option value="P1">P1 — $250 × 5 tareas ($1.250/día · Retira Lunes)</option>
+                        </select>
+                    </div>
+
+                    <div class="field-group">
+                        <label for="kcd-member-notes">Notas / Referido (opcional)</label>
+                        <textarea id="kcd-member-notes" placeholder="Ej. Link de referido de..., observaciones..."></textarea>
+                    </div>
+
+                    <button type="submit" id="save-kcd-member-btn" class="btn-primary">
+                        Guardar miembro
+                    </button>
+                    <p id="kcd-member-error" class="error-message" role="alert"></p>
+                </form>
+            </div>
+        </div>
+
+        <!-- MODAL DE INVERSIÓN KCD -->
+        <div id="kcd-inv-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="kcd-inv-modal-title">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 id="kcd-inv-modal-title">Nueva inversión</h2>
+                    <button id="close-kcd-inv-modal" type="button" aria-label="Cerrar modal">✕</button>
+                </div>
+
+                <form id="kcd-inv-form">
+                    <input type="hidden" id="kcd-inv-id">
+
+                    <div class="field-group">
+                        <label for="kcd-inv-name">Nombre del fondo / inversión</label>
+                        <input type="text" id="kcd-inv-name" placeholder="Ej. BTG Pactual" required>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="field-group">
+                            <label for="kcd-inv-amount">Monto invertido ($)</label>
+                            <input type="number" id="kcd-inv-amount" min="1" step="0.01" placeholder="4000" required>
+                        </div>
+
+                        <div class="field-group">
+                            <label for="kcd-inv-holder">Titular (opcional)</label>
+                            <input type="text" id="kcd-inv-holder" placeholder="Ej. Gusti">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="field-group">
+                            <label for="kcd-inv-days">Plazo (días)</label>
+                            <input type="number" id="kcd-inv-days" min="1" step="1" placeholder="18" required>
+                        </div>
+
+                        <div class="field-group">
+                            <label for="kcd-inv-rate">Rendimiento diario (%)</label>
+                            <input type="number" id="kcd-inv-rate" min="0.01" step="0.01" placeholder="5.99" required>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="field-group">
+                            <label for="kcd-inv-start">Fecha de inversión</label>
+                            <input type="date" id="kcd-inv-start" required>
+                        </div>
+
+                        <div class="field-group">
+                            <label for="kcd-inv-status">Estado</label>
+                            <select id="kcd-inv-status" required>
+                                <option value="activa">Activa</option>
+                                <option value="cobrada">Cobrada</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- VISTA PREVIA EN VIVO -->
+                    <div id="kcd-inv-preview" class="inv-preview-box">
+                        <span>Completá monto, plazo y % para ver el cálculo exacto.</span>
+                    </div>
+
+                    <div class="field-group">
+                        <label for="kcd-inv-notes">Notas (opcional)</label>
+                        <textarea id="kcd-inv-notes" placeholder="Detalles adicionales..."></textarea>
+                    </div>
+
+                    <button type="submit" id="save-kcd-inv-btn" class="btn-primary">
+                        Guardar inversión
+                    </button>
+                    <p id="kcd-inv-error" class="error-message" role="alert"></p>
                 </form>
             </div>
         </div>
