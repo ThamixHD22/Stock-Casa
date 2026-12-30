@@ -1,9 +1,9 @@
-const CACHE_NAME = 'stockcasa-v17';
+const CACHE_NAME = 'stockcasa-v18';
 const CORE_ASSETS = [
     './',
     './index.html',
-    './css/styles.css?v=17',
-    './js/app.js?v=17',
+    './css/styles.css?v=18',
+    './js/app.js?v=18',
     './js/database.js',
     './js/products.js',
     './js/finances.js',
