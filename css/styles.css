@@ -2220,6 +2220,152 @@ textarea {
     border: 1px solid var(--success-border);
 }
 
+/* =====================================
+   MODO ANDROID TV (?tv=1) — ESTILO MONITOR CLEAN
+   ===================================== */
+
+.tv-live-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    color: #34d399;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+}
+
+.tv-live-badge.reconnecting {
+    background: rgba(245, 158, 11, 0.12);
+    border-color: rgba(245, 158, 11, 0.3);
+    color: #fbbf24;
+}
+
+.tv-live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 6px currentColor;
+    animation: tvPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes tvPulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.82); }
+}
+
+.tv-remote-hint {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 18px;
+    padding: 0 2px;
+    margin: -6px 0 14px;
+    color: var(--text-muted);
+    opacity: 0.55;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+}
+
+/* Escala tipo segundo monitor (compacta, proporcionada y sin cortes) */
+body.tv-mode {
+    zoom: 0.82;
+}
+
+/* Ocultar controles de edición y elementos redundantes en TV */
+body.tv-mode #add-product-button,
+body.tv-mode #add-finance-button,
+body.tv-mode #generate-recurring-btn,
+body.tv-mode #lock-finanzas-btn,
+body.tv-mode #kcd-maintenance-btn,
+body.tv-mode #kcd-holidays-btn,
+body.tv-mode #add-kcd-inv-btn,
+body.tv-mode #add-kcd-member-btn,
+body.tv-mode #copy-shopping-list,
+body.tv-mode #export-shopping-pdf,
+body.tv-mode #copy-sql-btn,
+body.tv-mode #copy-kcd-sql-btn,
+body.tv-mode #install-app-btn,
+body.tv-mode #logout-button,
+body.tv-mode #user-badge,
+body.tv-mode #finance-prev-month,
+body.tv-mode #finance-next-month,
+body.tv-mode #finance-search,
+body.tv-mode #finance-frequency-filter,
+body.tv-mode .product-actions,
+body.tv-mode .finance-actions,
+body.tv-mode .kcd-card-actions,
+body.tv-mode .mobile-nav,
+body.tv-mode #mobile-add-btn,
+body.tv-mode .toolbar,
+body.tv-mode .search-box,
+body.tv-mode .filter-selects {
+    display: none !important;
+}
+
+/* Contenido 100% solo lectura en TV: no enfocable ni editable */
+body.tv-mode main.container {
+    pointer-events: none;
+}
+
+body.tv-mode #finance-month-input {
+    pointer-events: none;
+    border-color: transparent;
+    background: transparent;
+    font-weight: 700;
+}
+
+body.tv-mode .topbar {
+    padding: 12px 28px;
+}
+
+body.tv-mode .nav-tabs {
+    display: inline-flex !important;
+}
+
+body.tv-mode .nav-tab.active {
+    box-shadow: 0 0 0 1.5px rgba(99, 102, 241, 0.55);
+}
+
+body.tv-mode .container {
+    max-width: 1400px;
+    padding: 20px 28px 48px;
+}
+
+/* Evitar desbordes en tarjetas de resumen y montos grandes */
+body.tv-mode .stat-card {
+    overflow: hidden;
+    padding: 16px 18px;
+}
+
+body.tv-mode .stat-card h2,
+body.tv-mode .stat-value {
+    font-size: clamp(18px, 1.9vw, 26px);
+    line-height: 1.2;
+    word-break: break-word;
+}
+
+body.tv-mode .products-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+}
+
+body.tv-mode .kcd-inv-grid,
+body.tv-mode .kcd-members-grid {
+    gap: 14px;
+}
+
+body.tv-mode *:focus-visible {
+    outline: 2px solid #818cf8;
+    outline-offset: 2px;
+}
+
 
 /* =========================================
    KCD — AVATARES Y PROYECCIÓN MARTES / JUEVES
