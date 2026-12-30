@@ -250,7 +250,7 @@ export const MEMBER_ACCENTS = [
 ];
 
 const NAMED_MEMBER_ACCENTS = {
-    pablo: { hex: '#e4e4e7', bg: 'rgba(244, 244, 245, 0.07)', border: 'rgba(244, 244, 245, 0.34)' },      // Blanco
+    pablo: { hex: '#22d3ee', bg: 'rgba(34, 211, 238, 0.08)', border: 'rgba(34, 211, 238, 0.36)' },      // Cyan
     gusti: { hex: '#f87171', bg: 'rgba(248, 113, 113, 0.08)', border: 'rgba(248, 113, 113, 0.36)' },    // Rojo
     gustavo: { hex: '#f87171', bg: 'rgba(248, 113, 113, 0.08)', border: 'rgba(248, 113, 113, 0.36)' },  // Rojo
     sandra: { hex: '#f472b6', bg: 'rgba(244, 114, 182, 0.08)', border: 'rgba(244, 114, 182, 0.36)' },   // Rosa
