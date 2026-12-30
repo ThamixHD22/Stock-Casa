@@ -9,6 +9,15 @@ import {
     needsShopping
 } from './products.js';
 
+import {
+    getFinances,
+    addFinance,
+    updateFinance,
+    deleteFinance,
+    isUsingLocalFallback,
+    FINANZAS_SQL
+} from './finances.js';
+
 // =====================================
 // ELEMENTOS PRINCIPALES
 // =====================================
@@ -41,7 +50,9 @@ const viewToggle = document.getElementById('view-toggle');
 
 let products = [];
 let categories = [];
-let pendingDeleteId = null;
+let finances = [];
+let pendingDelete = null; // { type: 'product' | 'finance', id: number }
+let activeSection = 'inicio';
 let toastTimer = null;
 
 // =====================================
@@ -669,14 +680,17 @@ function closeProductModal() {
     productModal.classList.add('hidden');
 }
 
-function openConfirmModal(product) {
-    pendingDeleteId = product.id;
-    confirmMessage.textContent = `¿Estás seguro de que querés eliminar "${product.nombre}" del inventario?`;
+function openConfirmModal(type, item) {
+    pendingDelete = { type, id: item.id };
+    const label = type === 'finance'
+        ? `el pago "${item.nombre}"`
+        : `"${item.nombre}" del inventario`;
+    confirmMessage.textContent = `¿Estás seguro de que querés eliminar ${label}?`;
     confirmModal.classList.remove('hidden');
 }
 
 function closeConfirmModal() {
-    pendingDeleteId = null;
+    pendingDelete = null;
     confirmModal.classList.add('hidden');
 }
 
@@ -690,17 +704,24 @@ if (confirmModal) {
 
 if (confirmAccept) {
     confirmAccept.addEventListener('click', async () => {
-        if (!pendingDeleteId) return;
+        if (!pendingDelete) return;
 
         confirmAccept.disabled = true;
         try {
-            await deleteProduct(pendingDeleteId);
-            closeConfirmModal();
-            showToast('Producto eliminado');
-            await loadProducts();
+            if (pendingDelete.type === 'finance') {
+                await deleteFinance(pendingDelete.id);
+                closeConfirmModal();
+                showToast('Pago eliminado');
+                await loadFinances();
+            } else {
+                await deleteProduct(pendingDelete.id);
+                closeConfirmModal();
+                showToast('Producto eliminado');
+                await loadProducts();
+            }
         } catch (error) {
             console.error(error);
-            showToast('No se pudo eliminar el producto');
+            showToast('No se pudo eliminar');
         } finally {
             confirmAccept.disabled = false;
         }
@@ -774,7 +795,7 @@ productsList.addEventListener('click', async event => {
     }
 
     if (action === 'delete') {
-        openConfirmModal(product);
+        openConfirmModal('product', product);
         return;
     }
 
@@ -803,24 +824,68 @@ productsList.addEventListener('click', async event => {
 });
 
 // =====================================
-// BOTÓN AGREGAR PRODUCTO (PC Y MÓVIL)
+// BOTÓN AGREGAR (PC Y MÓVIL)
 // =====================================
 
 document.getElementById('add-product-button')?.addEventListener('click', () => openProductModal());
-document.getElementById('mobile-add-btn')?.addEventListener('click', () => openProductModal());
+document.getElementById('mobile-add-btn')?.addEventListener('click', () => {
+    if (activeSection === 'finanzas') {
+        if (sessionStorage.getItem('stockcasa-finanzas-auth') === 'true') {
+            openFinanceModal();
+        } else {
+            showToast('Primero desbloqueá Finanzas');
+        }
+    } else {
+        openProductModal();
+    }
+});
 
 // =====================================
-// NAVEGACIÓN MÓVIL INFERIOR
+// NAVEGACIÓN ENTRE INICIO Y FINANZAS
 // =====================================
 
-document.querySelectorAll('.mobile-nav-item[data-target]').forEach(btn => {
+const viewInicio = document.getElementById('view-inicio');
+const viewFinanzas = document.getElementById('view-finanzas');
+
+function switchSection(section) {
+    activeSection = section;
+
+    viewInicio?.classList.toggle('hidden', section !== 'inicio');
+    viewFinanzas?.classList.toggle('hidden', section !== 'finanzas');
+
+    document.querySelectorAll('.nav-tab').forEach(tab => {
+        tab.classList.toggle('active', tab.dataset.section === section);
+    });
+
+    document.querySelectorAll('.mobile-nav-item[data-mobile-section]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.mobileSection === section);
+    });
+
+    if (section === 'finanzas') {
+        checkFinanzasLock();
+    }
+
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+document.querySelectorAll('.nav-tab').forEach(tab => {
+    tab.addEventListener('click', () => switchSection(tab.dataset.section));
+});
+
+document.querySelectorAll('.mobile-nav-item[data-mobile-section]').forEach(btn => {
     btn.addEventListener('click', () => {
-        document.querySelectorAll('.mobile-nav-item[data-target]')
-            .forEach(item => item.classList.remove('active'));
-        btn.classList.add('active');
-
-        const targetId = btn.dataset.target;
-        document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth' });
+        const target = btn.dataset.mobileSection;
+        if (target === 'shopping') {
+            switchSection('inicio');
+            setTimeout(() => {
+                document.getElementById('shopping-section')?.scrollIntoView({ behavior: 'smooth' });
+            }, 60);
+            document.querySelectorAll('.mobile-nav-item[data-mobile-section]')
+                .forEach(item => item.classList.remove('active'));
+            btn.classList.add('active');
+        } else {
+            switchSection(target);
+        }
     });
 });
 
@@ -850,8 +915,509 @@ productModal.addEventListener('click', event => {
 document.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
         closeProductModal();
+        closeFinanceModal();
         closeConfirmModal();
     }
+});
+
+// =====================================
+// MÓDULO DE FINANZAS
+// =====================================
+
+const finanzasLock = document.getElementById('finanzas-lock');
+const finanzasContent = document.getElementById('finanzas-content');
+const finanzasLoginForm = document.getElementById('finanzas-login-form');
+const finanzasLoginError = document.getElementById('finanzas-login-error');
+const financeMonthInput = document.getElementById('finance-month-input');
+const financeSearchInput = document.getElementById('finance-search');
+const financeFreqFilter = document.getElementById('finance-frequency-filter');
+const financeStatusPills = document.getElementById('finance-status-pills');
+const financesList = document.getElementById('finances-list');
+const financeModal = document.getElementById('finance-modal');
+const financeForm = document.getElementById('finance-form');
+
+let financeStatusFilter = '';
+
+function getCurrentYearMonth() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    return `${y}-${m}`;
+}
+
+if (financeMonthInput && !financeMonthInput.value) {
+    financeMonthInput.value = getCurrentYearMonth();
+}
+
+function checkFinanzasLock() {
+    const unlocked = sessionStorage.getItem('stockcasa-finanzas-auth') === 'true';
+    finanzasLock?.classList.toggle('hidden', unlocked);
+    finanzasContent?.classList.toggle('hidden', !unlocked);
+
+    if (unlocked && finances.length === 0) {
+        loadFinances();
+    }
+}
+
+document.getElementById('toggle-fin-password')?.addEventListener('click', () => {
+    const input = document.getElementById('fin-pass');
+    const btn = document.getElementById('toggle-fin-password');
+    if (!input || !btn) return;
+    const isPass = input.type === 'password';
+    input.type = isPass ? 'text' : 'password';
+    btn.querySelector('.eye-open')?.classList.toggle('hidden', isPass);
+    btn.querySelector('.eye-closed')?.classList.toggle('hidden', !isPass);
+});
+
+finanzasLoginForm?.addEventListener('submit', event => {
+    event.preventDefault();
+    const user = document.getElementById('fin-user').value.trim();
+    const pass = document.getElementById('fin-pass').value;
+
+    if (user.toLowerCase() === 'gusti' && pass === '123456') {
+        sessionStorage.setItem('stockcasa-finanzas-auth', 'true');
+        showError(finanzasLoginError, '');
+        finanzasLoginForm.reset();
+        checkFinanzasLock();
+        loadFinances();
+    } else {
+        showError(finanzasLoginError, 'Usuario o contraseña incorrectos.');
+    }
+});
+
+document.getElementById('lock-finanzas-btn')?.addEventListener('click', () => {
+    sessionStorage.removeItem('stockcasa-finanzas-auth');
+    checkFinanzasLock();
+    showToast('Sección Finanzas bloqueada');
+});
+
+document.getElementById('copy-sql-btn')?.addEventListener('click', async () => {
+    try {
+        await navigator.clipboard.writeText(FINANZAS_SQL);
+        showToast('SQL copiado. Pegalo en Supabase > SQL Editor');
+    } catch {
+        showToast('No se pudo copiar automáticamente');
+    }
+});
+
+function formatCurrency(value) {
+    const num = Number(value) || 0;
+    return '$ ' + num.toLocaleString('es-AR', {
+        minimumFractionDigits: num % 1 === 0 ? 0 : 2,
+        maximumFractionDigits: 2
+    });
+}
+
+function formatCompactMoney(value) {
+    const num = Number(value) || 0;
+    if (num >= 1000000) return `$${(num / 1000000).toFixed(1)}M`;
+    if (num >= 1000) return `$${Math.round(num / 1000)}k`;
+    return `$${Math.round(num)}`;
+}
+
+function shiftYearMonth(ym, delta) {
+    const [y, m] = ym.split('-').map(Number);
+    const d = new Date(y, m - 1 + delta, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function getDueInfo(item) {
+    if (item.estado === 'pagado') {
+        return { label: 'Pagado', className: 'paid', isUrgent: false, isOverdue: false };
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const [y, m, d] = String(item.fecha_vencimiento).split('-').map(Number);
+    const due = new Date(y, m - 1, d);
+    const diffDays = Math.round((due - today) / (1000 * 60 * 60 * 24));
+
+    if (diffDays < 0) {
+        return {
+            label: `Vencido (${Math.abs(diffDays)}d)`,
+            className: 'overdue',
+            isUrgent: true,
+            isOverdue: true
+        };
+    }
+    if (diffDays === 0) {
+        return { label: 'Vence hoy', className: 'overdue', isUrgent: true, isOverdue: false };
+    }
+    if (diffDays <= 5) {
+        return { label: `Vence en ${diffDays}d`, className: 'soon', isUrgent: true, isOverdue: false };
+    }
+
+    const formatted = due.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
+    return { label: `Vence ${formatted}`, className: 'normal', isUrgent: false, isOverdue: false };
+}
+
+async function loadFinances() {
+    try {
+        finances = await getFinances();
+        document.getElementById('supabase-sync-banner')?.classList.toggle('hidden', !isUsingLocalFallback());
+        renderFinances();
+        renderFinanceChart();
+    } catch (error) {
+        console.error(error);
+        showToast('Error al cargar finanzas');
+    }
+}
+
+function renderFinances() {
+    const selectedMonth = financeMonthInput?.value || getCurrentYearMonth();
+    const search = (financeSearchInput?.value || '').trim().toLowerCase();
+    const freq = financeFreqFilter?.value || '';
+
+    const monthItems = finances.filter(item =>
+        (item.mes_referencia || String(item.fecha_vencimiento).slice(0, 7)) === selectedMonth
+    );
+
+    const totalMonth = monthItems.reduce((acc, i) => acc + Number(i.monto || 0), 0);
+    const paidItems = monthItems.filter(i => i.estado === 'pagado');
+    const pendingItems = monthItems.filter(i => i.estado !== 'pagado');
+
+    const paidSum = paidItems.reduce((acc, i) => acc + Number(i.monto || 0), 0);
+    const pendingSum = pendingItems.reduce((acc, i) => acc + Number(i.monto || 0), 0);
+    const urgentCount = pendingItems.filter(i => getDueInfo(i).isUrgent).length;
+    const paidPct = totalMonth > 0 ? Math.round((paidSum / totalMonth) * 100) : 0;
+
+    document.getElementById('fin-total-month').textContent = formatCurrency(totalMonth);
+    document.getElementById('fin-total-count').textContent =
+        monthItems.length === 1 ? '1 compromiso' : `${monthItems.length} compromisos`;
+    document.getElementById('fin-paid-month').textContent = formatCurrency(paidSum);
+    document.getElementById('fin-paid-percent').textContent = `${paidPct}% completado`;
+    document.getElementById('fin-pending-month').textContent = formatCurrency(pendingSum);
+    document.getElementById('fin-pending-count').textContent =
+        pendingItems.length === 1 ? '1 por pagar' : `${pendingItems.length} por pagar`;
+    document.getElementById('fin-due-count').textContent = urgentCount;
+
+    const filtered = monthItems.filter(item => {
+        const matchesSearch =
+            item.nombre.toLowerCase().includes(search) ||
+            (item.notas || '').toLowerCase().includes(search);
+
+        const matchesFreq = !freq || item.frecuencia === freq;
+
+        let matchesStatus = true;
+        if (financeStatusFilter === 'pagado') {
+            matchesStatus = item.estado === 'pagado';
+        } else if (financeStatusFilter === 'pendiente') {
+            matchesStatus = item.estado !== 'pagado';
+        } else if (financeStatusFilter === 'vencido') {
+            matchesStatus = item.estado !== 'pagado' && getDueInfo(item).isOverdue;
+        }
+
+        return matchesSearch && matchesFreq && matchesStatus;
+    });
+
+    document.getElementById('finance-counter').textContent =
+        filtered.length === 1 ? '1 pago' : `${filtered.length} pagos`;
+
+    if (filtered.length === 0) {
+        financesList.innerHTML = `
+            <p class="empty-state">
+                No hay pagos registrados para este mes o filtro.
+            </p>
+        `;
+        return;
+    }
+
+    financesList.innerHTML = filtered.map(item => {
+        const isPaid = item.estado === 'pagado';
+        const due = getDueInfo(item);
+        const notesHTML = item.notas
+            ? `<p class="product-notes">📝 ${escapeHTML(item.notas)}</p>`
+            : '';
+
+        return `
+            <article class="finance-card ${isPaid ? 'is-paid' : ''}">
+                <div>
+                    <div class="finance-card-top">
+                        <h3>${escapeHTML(item.nombre)}</h3>
+                        <span class="product-status ${isPaid ? 'status-ok' : 'status-low'}">
+                            ${isPaid ? 'PAGADO' : 'PENDIENTE'}
+                        </span>
+                    </div>
+
+                    <div class="finance-amount">${formatCurrency(item.monto)}</div>
+
+                    <div class="finance-meta-row">
+                        <span class="freq-badge">${escapeHTML(item.frecuencia || 'mensual')}</span>
+                        <span class="due-badge ${due.className}">${escapeHTML(due.label)}</span>
+                    </div>
+
+                    ${notesHTML}
+                </div>
+
+                <div class="finance-actions">
+                    <button
+                        type="button"
+                        class="toggle-paid-btn ${isPaid ? 'mark-pending' : 'mark-paid'}"
+                        data-fin-action="toggle"
+                        data-id="${item.id}">
+                        ${isPaid ? '↺ Pendiente' : '✓ Pagado'}
+                    </button>
+
+                    <button
+                        type="button"
+                        data-fin-action="edit"
+                        data-id="${item.id}">
+                        Editar
+                    </button>
+
+                    <button
+                        type="button"
+                        data-fin-action="delete"
+                        data-id="${item.id}">
+                        Eliminar
+                    </button>
+                </div>
+            </article>
+        `;
+    }).join('');
+}
+
+function renderFinanceChart() {
+    const container = document.getElementById('finance-chart-container');
+    if (!container) return;
+
+    const selectedMonth = financeMonthInput?.value || getCurrentYearMonth();
+    const months = [];
+    for (let i = -5; i <= 0; i++) {
+        months.push(shiftYearMonth(selectedMonth, i));
+    }
+
+    const monthData = months.map(ym => {
+        const items = finances.filter(item =>
+            (item.mes_referencia || String(item.fecha_vencimiento).slice(0, 7)) === ym
+        );
+        const paid = items
+            .filter(i => i.estado === 'pagado')
+            .reduce((acc, i) => acc + Number(i.monto || 0), 0);
+        const pending = items
+            .filter(i => i.estado !== 'pagado')
+            .reduce((acc, i) => acc + Number(i.monto || 0), 0);
+
+        const [y, m] = ym.split('-').map(Number);
+        const label = new Date(y, m - 1, 1).toLocaleDateString('es-AR', { month: 'short' });
+
+        return { ym, label, paid, pending, total: paid + pending };
+    });
+
+    const maxTotal = Math.max(...monthData.map(d => d.total), 1);
+
+    container.innerHTML = `
+        <div class="bar-chart-grid">
+            ${monthData.map(d => {
+                const paidPct = Math.round((d.paid / maxTotal) * 100);
+                const pendingPct = Math.round((d.pending / maxTotal) * 100);
+                const isCurrent = d.ym === selectedMonth;
+
+                return `
+                    <div class="chart-col ${isCurrent ? 'current-month' : ''}" title="${d.ym}: Pagado ${formatCurrency(d.paid)} · Pendiente ${formatCurrency(d.pending)}">
+                        <span class="chart-col-value">${d.total > 0 ? formatCompactMoney(d.total) : '—'}</span>
+                        <div class="chart-bars-wrap">
+                            <div class="chart-bar-paid" style="height: ${paidPct}%"></div>
+                            <div class="chart-bar-pending" style="height: ${pendingPct}%"></div>
+                        </div>
+                        <span class="chart-col-label">${escapeHTML(d.label)}</span>
+                    </div>
+                `;
+            }).join('')}
+        </div>
+    `;
+}
+
+function openFinanceModal(item = null) {
+    financeForm.reset();
+
+    const selectedMonth = financeMonthInput?.value || getCurrentYearMonth();
+    const defaultDate = `${selectedMonth}-${String(new Date().getDate()).padStart(2, '0')}`;
+
+    document.getElementById('finance-modal-title').textContent =
+        item ? 'Editar pago' : 'Nuevo pago o gasto';
+
+    document.getElementById('finance-id').value = item?.id || '';
+    document.getElementById('finance-name').value = item?.nombre || '';
+    document.getElementById('finance-amount').value = item?.monto ?? '';
+    document.getElementById('finance-due-date').value = item?.fecha_vencimiento || defaultDate;
+    document.getElementById('finance-frequency').value = item?.frecuencia || 'mensual';
+    document.getElementById('finance-status').value = item?.estado || 'pendiente';
+    document.getElementById('finance-notes').value = item?.notas || '';
+
+    showError(document.getElementById('finance-form-error'), '');
+    financeModal.classList.remove('hidden');
+
+    setTimeout(() => {
+        document.getElementById('finance-name').focus();
+    }, 50);
+}
+
+function closeFinanceModal() {
+    financeModal?.classList.add('hidden');
+}
+
+document.getElementById('close-finance-modal')?.addEventListener('click', closeFinanceModal);
+financeModal?.addEventListener('click', event => {
+    if (event.target === financeModal) closeFinanceModal();
+});
+
+document.getElementById('add-finance-button')?.addEventListener('click', () => openFinanceModal());
+
+financeForm?.addEventListener('submit', async event => {
+    event.preventDefault();
+
+    const id = document.getElementById('finance-id').value;
+    const saveBtn = document.getElementById('save-finance-button');
+    const dueDate = document.getElementById('finance-due-date').value;
+
+    const payload = {
+        nombre: document.getElementById('finance-name').value.trim(),
+        monto: Number(document.getElementById('finance-amount').value),
+        fecha_vencimiento: dueDate,
+        frecuencia: document.getElementById('finance-frequency').value,
+        estado: document.getElementById('finance-status').value,
+        notas: document.getElementById('finance-notes').value.trim(),
+        mes_referencia: dueDate ? dueDate.slice(0, 7) : getCurrentYearMonth()
+    };
+
+    saveBtn.disabled = true;
+    try {
+        if (!payload.nombre || !payload.fecha_vencimiento) {
+            throw new Error('Completá el concepto y la fecha límite.');
+        }
+        if (payload.monto < 0) {
+            throw new Error('El monto no puede ser negativo.');
+        }
+
+        if (id) {
+            await updateFinance(Number(id), payload);
+            showToast('Pago actualizado');
+        } else {
+            await addFinance(payload);
+            showToast('Pago agregado');
+        }
+
+        closeFinanceModal();
+        await loadFinances();
+    } catch (error) {
+        showError(document.getElementById('finance-form-error'), error.message);
+    } finally {
+        saveBtn.disabled = false;
+    }
+});
+
+financesList?.addEventListener('click', async event => {
+    const button = event.target.closest('button[data-fin-action]');
+    if (!button) return;
+
+    const id = Number(button.dataset.id);
+    const action = button.dataset.finAction;
+    const item = finances.find(f => Number(f.id) === id);
+    if (!item) return;
+
+    if (action === 'edit') {
+        openFinanceModal(item);
+        return;
+    }
+
+    if (action === 'delete') {
+        openConfirmModal('finance', item);
+        return;
+    }
+
+    if (action === 'toggle') {
+        button.disabled = true;
+        const nextStatus = item.estado === 'pagado' ? 'pendiente' : 'pagado';
+        try {
+            await updateFinance(id, { estado: nextStatus });
+            showToast(nextStatus === 'pagado' ? 'Marcado como pagado' : 'Marcado como pendiente');
+            await loadFinances();
+        } catch (error) {
+            console.error(error);
+            showToast('No se pudo actualizar el estado');
+            button.disabled = false;
+        }
+    }
+});
+
+document.getElementById('generate-recurring-btn')?.addEventListener('click', async () => {
+    const selectedMonth = financeMonthInput?.value || getCurrentYearMonth();
+    const prevMonth = shiftYearMonth(selectedMonth, -1);
+
+    const prevRecurring = finances.filter(item => {
+        const ym = item.mes_referencia || String(item.fecha_vencimiento).slice(0, 7);
+        return ym === prevMonth && item.frecuencia && item.frecuencia !== 'unica';
+    });
+
+    if (prevRecurring.length === 0) {
+        showToast('No hay pagos recurrentes en el mes anterior');
+        return;
+    }
+
+    const existingNames = new Set(
+        finances
+            .filter(item => (item.mes_referencia || String(item.fecha_vencimiento).slice(0, 7)) === selectedMonth)
+            .map(item => item.nombre.toLowerCase())
+    );
+
+    const toCreate = prevRecurring.filter(item => !existingNames.has(item.nombre.toLowerCase()));
+
+    if (toCreate.length === 0) {
+        showToast('Los pagos recurrentes ya están cargados en este mes');
+        return;
+    }
+
+    try {
+        for (const item of toCreate) {
+            const day = String(item.fecha_vencimiento).split('-')[2] || '10';
+            await addFinance({
+                nombre: item.nombre,
+                monto: Number(item.monto),
+                fecha_vencimiento: `${selectedMonth}-${day}`,
+                frecuencia: item.frecuencia,
+                estado: 'pendiente',
+                notas: item.notas || '',
+                mes_referencia: selectedMonth
+            });
+        }
+        showToast(`Se trajeron ${toCreate.length} pagos recurrentes`);
+        await loadFinances();
+    } catch (error) {
+        console.error(error);
+        showToast('Error al traer pagos recurrentes');
+    }
+});
+
+document.getElementById('finance-prev-month')?.addEventListener('click', () => {
+    financeMonthInput.value = shiftYearMonth(financeMonthInput.value || getCurrentYearMonth(), -1);
+    renderFinances();
+    renderFinanceChart();
+});
+
+document.getElementById('finance-next-month')?.addEventListener('click', () => {
+    financeMonthInput.value = shiftYearMonth(financeMonthInput.value || getCurrentYearMonth(), 1);
+    renderFinances();
+    renderFinanceChart();
+});
+
+financeMonthInput?.addEventListener('change', () => {
+    renderFinances();
+    renderFinanceChart();
+});
+
+financeSearchInput?.addEventListener('input', renderFinances);
+financeFreqFilter?.addEventListener('change', renderFinances);
+
+financeStatusPills?.addEventListener('click', event => {
+    const btn = event.target.closest('button[data-fin-status]');
+    if (!btn) return;
+
+    financeStatusFilter = btn.dataset.finStatus;
+    financeStatusPills.querySelectorAll('.pill-btn').forEach(p => {
+        p.classList.toggle('active', p === btn);
+    });
+    renderFinances();
 });
 
 // =====================================
