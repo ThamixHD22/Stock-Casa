@@ -98,10 +98,31 @@ const tvLiveBadge = document.getElementById('tv-live-badge');
 const tvLiveText = document.getElementById('tv-live-text');
 const tvRemoteHint = document.getElementById('tv-remote-hint');
 
+function enforceTvReadOnlyFocus() {
+    if (!isTvMode || !appScreen) return;
+    appScreen.querySelectorAll('button, input, select, textarea, a, [tabindex]').forEach(el => {
+        if (el === themeToggle) {
+            el.setAttribute('tabindex', '0');
+            return;
+        }
+        el.setAttribute('tabindex', '-1');
+        if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') {
+            el.readOnly = true;
+            el.disabled = true;
+        }
+    });
+}
+
 if (isTvMode) {
     document.body.classList.add('tv-mode');
     tvLiveBadge?.classList.remove('hidden');
     tvRemoteHint?.classList.remove('hidden');
+
+    if (appScreen) {
+        enforceTvReadOnlyFocus();
+        const tvObserver = new MutationObserver(() => enforceTvReadOnlyFocus());
+        tvObserver.observe(appScreen, { childList: true, subtree: true });
+    }
 }
 
 // =====================================
@@ -1016,16 +1037,15 @@ document.addEventListener('keydown', event => {
         event.preventDefault();
         if (onThemeToggle) {
             themeToggle?.blur();
-            return;
         }
-        window.scrollBy({ top: 240, behavior: 'smooth' });
+        window.scrollBy({ top: 260, behavior: 'smooth' });
     } else if (event.key === 'ArrowUp') {
         event.preventDefault();
         if (window.scrollY <= 5 && themeToggle) {
             themeToggle.focus();
             return;
         }
-        window.scrollBy({ top: -240, behavior: 'smooth' });
+        window.scrollBy({ top: -260, behavior: 'smooth' });
     } else if ((event.key === 'Enter' || event.key === 'NumpadEnter') && onThemeToggle) {
         event.preventDefault();
         themeToggle?.click();
