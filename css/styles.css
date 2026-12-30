@@ -1355,7 +1355,7 @@ textarea {
         right: 0;
         z-index: 40;
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(5, 1fr);
         align-items: center;
         background: var(--topbar-bg);
         backdrop-filter: blur(16px);
@@ -1882,6 +1882,186 @@ textarea {
 }
 
 .finance-actions button[data-fin-action="delete"] {
+    color: var(--danger);
+    background: var(--danger-bg);
+    border: 1px solid var(--danger-border);
+}
+
+
+/* =========================================
+   KCD & INVERSIONES
+   ========================================= */
+
+.kcd-block {
+    margin-bottom: 34px;
+}
+
+.kcd-team-block {
+    margin-top: 12px;
+}
+
+.level-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 999px;
+    letter-spacing: 0.4px;
+}
+
+.level-badge.level-P3 {
+    color: var(--accent);
+    background: rgba(129, 140, 248, 0.14);
+    border: 1px solid rgba(129, 140, 248, 0.35);
+}
+
+.level-badge.level-P2 {
+    color: var(--success);
+    background: var(--success-bg);
+    border: 1px solid var(--success-border);
+}
+
+.level-badge.level-P1 {
+    color: var(--text-secondary);
+    background: var(--surface-light);
+    border: 1px solid var(--border);
+}
+
+.withdraw-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: var(--surface-light);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+}
+
+.withdraw-badge.is-today {
+    background: var(--success-bg);
+    color: var(--success);
+    border-color: var(--success-border);
+}
+
+.kcd-member-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 10px 0 12px;
+}
+
+.kcd-mini-box {
+    background: var(--surface-light);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 9px 11px;
+}
+
+.kcd-mini-box span {
+    display: block;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-muted);
+    margin-bottom: 2px;
+}
+
+.kcd-mini-box strong {
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--text);
+}
+
+.inv-payout-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 13px;
+    border-radius: 10px;
+    background: var(--surface-light);
+    border: 1px solid var(--border);
+    margin: 10px 0;
+}
+
+.inv-payout-box.ready {
+    background: var(--success-bg);
+    border-color: var(--success-border);
+}
+
+.inv-payout-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    display: block;
+}
+
+.inv-payout-value {
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--success);
+}
+
+.inv-payout-date {
+    text-align: right;
+}
+
+.inv-payout-date strong {
+    display: block;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.inv-payout-date span {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.inv-preview-box {
+    background: var(--surface-light);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+}
+
+.inv-preview-box strong {
+    color: var(--success);
+}
+
+.kcd-card-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+    margin-top: 12px;
+}
+
+.kcd-card-actions button {
+    min-height: 36px;
+    padding: 7px 6px;
+    border-radius: 9px;
+    font-size: 12px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.kcd-card-actions button[data-action-edit] {
+    color: var(--text);
+    background: var(--surface-light);
+    border: 1px solid var(--border);
+}
+
+.kcd-card-actions button[data-action-delete] {
     color: var(--danger);
     background: var(--danger-bg);
     border: 1px solid var(--danger-border);
