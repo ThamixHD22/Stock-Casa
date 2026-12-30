@@ -32,6 +32,12 @@ import {
     getNetAfterFee,
     getNextWithdrawInfo,
     calculateInvestment,
+    getKcdStatusConfig,
+    saveKcdStatusConfig,
+    getTodayIso,
+    getTodayWorkStatus,
+    getCurrentWeekHolidaysCount,
+    WORKING_DAYS_PER_WEEK,
     isKcdUsingLocal,
     KCD_SQL
 } from './kcd.js';
@@ -957,6 +963,7 @@ document.addEventListener('keydown', event => {
         closeFinanceModal();
         closeKcdMemberModal();
         closeKcdInvModal();
+        closeKcdHolidaysModal();
         closeConfirmModal();
     }
 });
@@ -1603,12 +1610,42 @@ async function loadKcdData() {
 }
 
 function renderKcdSummary() {
-    const dailyTotal = kcdMembers.reduce((sum, m) => sum + getDailyIncome(m.nivel), 0);
-    const dailyNet = getNetAfterFee(dailyTotal);
-    document.getElementById('kcd-daily-total').innerHTML =
-        `${formatCurrency(dailyTotal)} <span class="net-inline">(${formatCurrency(dailyNet)} neto -10%)</span>`;
+    const workStatus = getTodayWorkStatus();
+    const config = getKcdStatusConfig();
+    const weekHolidays = getCurrentWeekHolidaysCount();
+    const effectiveWeekDays = Math.max(0, WORKING_DAYS_PER_WEEK - weekHolidays);
+
+    const maintBtn = document.getElementById('kcd-maintenance-btn');
+    if (maintBtn) {
+        maintBtn.textContent = config.maintenance ? '🔧 Mantenimiento: ON' : '🔧 Mantenimiento: OFF';
+        maintBtn.classList.toggle('is-active-alert', config.maintenance);
+    }
+
+    const holidaysBtn = document.getElementById('kcd-holidays-btn');
+    if (holidaysBtn) {
+        holidaysBtn.textContent = `📅 Feriados (${config.holidays.length})`;
+    }
+
+    const nonWorkingBanner = document.getElementById('kcd-nonworking-banner');
+    const nonWorkingText = document.getElementById('kcd-nonworking-text');
+    if (nonWorkingBanner && nonWorkingText) {
+        nonWorkingBanner.classList.toggle('hidden', workStatus.isWorkingDay);
+        if (!workStatus.isWorkingDay) {
+            nonWorkingText.innerHTML = `<strong>${workStatus.icon} Hoy no se realizan tareas:</strong> ${escapeHTML(workStatus.reason)}.`;
+        }
+    }
+
+    const baseDailyTotal = kcdMembers.reduce((sum, m) => sum + getDailyIncome(m.nivel), 0);
+    const todayTotal = workStatus.isWorkingDay ? baseDailyTotal : 0;
+    const todayNet = getNetAfterFee(todayTotal);
+    const baseNet = getNetAfterFee(baseDailyTotal);
+
+    document.getElementById('kcd-daily-total').innerHTML = workStatus.isWorkingDay
+        ? `${formatCurrency(todayTotal)} <span class="net-inline">(${formatCurrency(todayNet)} neto -10%)</span>`
+        : `$ 0 <span class="net-inline">(Base: ${formatCurrency(baseDailyTotal)} / ${formatCurrency(baseNet)} neto)</span>`;
+
     document.getElementById('kcd-members-count').textContent =
-        kcdMembers.length === 1 ? '1 miembro activo' : `${kcdMembers.length} miembros activos`;
+        `${kcdMembers.length} miembros · Semana ${effectiveWeekDays}d`;
 
     const activeInvs = kcdInvestments.filter(i => i.estado !== 'cobrada');
     let capitalSum = 0;
@@ -1772,11 +1809,15 @@ function renderKcdMembers() {
         return;
     }
 
+    const workStatus = getTodayWorkStatus();
+    const weekHolidays = getCurrentWeekHolidaysCount();
+    const effectiveWeekDays = Math.max(0, WORKING_DAYS_PER_WEEK - weekHolidays);
+
     kcdMembersList.innerHTML = kcdMembers.map(member => {
         const info = getLevelInfo(member.nivel);
         const daily = getDailyIncome(member.nivel);
         const dailyNet = getNetAfterFee(daily);
-        const weekly = daily * 7;
+        const weekly = daily * effectiveWeekDays;
         const weeklyNet = getNetAfterFee(weekly);
         const withdraw = getNextWithdrawInfo(member.nivel);
         const notesHTML = member.notas
@@ -1799,12 +1840,12 @@ function renderKcdMembers() {
 
                     <div class="kcd-member-stats">
                         <div class="kcd-mini-box">
-                            <span>Por día (${info.tasksPerDay} × $${info.perTask})</span>
-                            <strong>${formatCurrency(daily)}</strong>
-                            <small class="net-sub">Neto -10%: ${formatCurrency(dailyNet)}</small>
+                            <span>${workStatus.isWorkingDay ? `Hoy (${info.tasksPerDay} × $${info.perTask})` : 'Hoy (Sin tareas)'}</span>
+                            <strong>${formatCurrency(workStatus.isWorkingDay ? daily : 0)}</strong>
+                            <small class="net-sub">Neto -10%: ${formatCurrency(workStatus.isWorkingDay ? dailyNet : 0)}</small>
                         </div>
                         <div class="kcd-mini-box">
-                            <span>Semanal (7d)</span>
+                            <span>Semanal (${effectiveWeekDays}d sin dom.)</span>
                             <strong>${formatCurrency(weekly)}</strong>
                             <small class="net-sub">Neto -10%: ${formatCurrency(weeklyNet)}</small>
                         </div>
@@ -2039,4 +2080,103 @@ kcdInvestmentsList?.addEventListener('click', async event => {
             btn.disabled = false;
         }
     }
+});
+
+
+// =====================================
+// MANTENIMIENTO Y FERIADOS KCD
+// =====================================
+
+const kcdHolidaysModal = document.getElementById('kcd-holidays-modal');
+const kcdHolidayForm = document.getElementById('kcd-holiday-form');
+const kcdHolidaysList = document.getElementById('kcd-holidays-list');
+
+document.getElementById('kcd-maintenance-btn')?.addEventListener('click', () => {
+    const config = getKcdStatusConfig();
+    config.maintenance = !config.maintenance;
+    saveKcdStatusConfig(config);
+    renderKcdSummary();
+    renderKcdMembers();
+    showToast(config.maintenance ? 'Modo mantenimiento activado' : 'Modo mantenimiento desactivado');
+});
+
+function renderKcdHolidaysList() {
+    if (!kcdHolidaysList) return;
+    const { holidays } = getKcdStatusConfig();
+
+    if (holidays.length === 0) {
+        kcdHolidaysList.innerHTML = `<p class="empty-state">No hay feriados cargados.</p>`;
+        return;
+    }
+
+    const sorted = [...holidays].sort((a, b) => a.fecha.localeCompare(b.fecha));
+    kcdHolidaysList.innerHTML = sorted.map(h => {
+        const [y, m, d] = h.fecha.split('-').map(Number);
+        const formatted = new Date(y, m - 1, d).toLocaleDateString('es-AR', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric'
+        });
+        return `
+            <div class="shopping-item">
+                <div class="shopping-item-info">
+                    <span class="shopping-item-name">${formatted}</span>
+                    <span class="shopping-item-meta">${escapeHTML(h.motivo || 'Feriado')}</span>
+                </div>
+                <button type="button" class="secondary-button" data-del-holiday="${h.fecha}">
+                    Quitar
+                </button>
+            </div>
+        `;
+    }).join('');
+}
+
+function openKcdHolidaysModal() {
+    const dateInput = document.getElementById('kcd-holiday-date');
+    if (dateInput && !dateInput.value) dateInput.value = getTodayIso();
+    renderKcdHolidaysList();
+    kcdHolidaysModal?.classList.remove('hidden');
+}
+
+function closeKcdHolidaysModal() {
+    kcdHolidaysModal?.classList.add('hidden');
+}
+
+document.getElementById('kcd-holidays-btn')?.addEventListener('click', openKcdHolidaysModal);
+document.getElementById('close-kcd-holidays-modal')?.addEventListener('click', closeKcdHolidaysModal);
+kcdHolidaysModal?.addEventListener('click', event => {
+    if (event.target === kcdHolidaysModal) closeKcdHolidaysModal();
+});
+
+kcdHolidayForm?.addEventListener('submit', event => {
+    event.preventDefault();
+    const fecha = document.getElementById('kcd-holiday-date').value;
+    const motivo = document.getElementById('kcd-holiday-reason').value.trim();
+    if (!fecha) return;
+
+    const config = getKcdStatusConfig();
+    if (config.holidays.some(h => h.fecha === fecha)) {
+        showToast('Esa fecha ya está cargada como feriado');
+        return;
+    }
+    config.holidays.push({ fecha, motivo });
+    saveKcdStatusConfig(config);
+    document.getElementById('kcd-holiday-reason').value = '';
+    renderKcdHolidaysList();
+    renderKcdSummary();
+    renderKcdMembers();
+    showToast('Feriado agregado');
+});
+
+kcdHolidaysList?.addEventListener('click', event => {
+    const btn = event.target.closest('button[data-del-holiday]');
+    if (!btn) return;
+    const fecha = btn.dataset.delHoliday;
+    const config = getKcdStatusConfig();
+    config.holidays = config.holidays.filter(h => h.fecha !== fecha);
+    saveKcdStatusConfig(config);
+    renderKcdHolidaysList();
+    renderKcdSummary();
+    renderKcdMembers();
+    showToast('Feriado quitado');
 });
