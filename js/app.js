@@ -511,6 +511,14 @@ function renderShoppingList() {
                     title="Sumar 1 unidad al stock">
                     +1 Reponer
                 </button>
+                <button
+                    type="button"
+                    class="shopping-edit-btn"
+                    data-shop-edit-id="${product.id}"
+                    title="Editar producto y cantidad"
+                    aria-label="Editar ${escapeHTML(product.nombre)}">
+                    ✏️
+                </button>
             </div>
         </div>
     `).join('');
@@ -518,6 +526,14 @@ function renderShoppingList() {
 
 if (shoppingList) {
     shoppingList.addEventListener('click', async event => {
+        const editBtn = event.target.closest('button[data-shop-edit-id]');
+        if (editBtn) {
+            const editId = Number(editBtn.dataset.shopEditId);
+            const product = products.find(item => item.id === editId);
+            if (product) openProductModal(product);
+            return;
+        }
+
         const btn = event.target.closest('button[data-restock-id]');
         if (!btn) return;
 
