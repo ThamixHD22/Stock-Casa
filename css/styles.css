@@ -2096,3 +2096,100 @@ textarea {
     max-height: 260px;
     overflow-y: auto;
 }
+
+
+/* =========================================
+   MÓVIL — CORRECCIONES FINALES DE CASCADA (<= 640px)
+   ========================================= */
+
+@media (max-width: 640px) {
+    .topbar {
+        padding: 8px 14px;
+        min-height: 58px;
+    }
+
+    .brand {
+        gap: 9px;
+        min-width: 0;
+    }
+
+    .brand small {
+        white-space: nowrap;
+        font-size: 8.5px;
+        letter-spacing: 1.3px;
+    }
+
+    .nav-tabs {
+        display: none !important;
+    }
+
+    .topbar-actions {
+        gap: 6px;
+        flex-shrink: 0;
+    }
+
+    #install-app-btn {
+        padding: 7px 10px;
+        font-size: 11px;
+    }
+
+    .toolbar {
+        grid-template-columns: 1fr;
+    }
+
+    .search-box {
+        grid-column: auto;
+    }
+
+    .finances-grid {
+        grid-template-columns: 1fr !important;
+    }
+
+    .kcd-block .section-heading {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+    }
+
+    .kcd-block .section-heading .btn-primary,
+    .kcd-block .section-heading .secondary-button {
+        width: 100%;
+    }
+
+    .finance-welcome {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .finance-header-actions {
+        width: 100%;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+    }
+
+    .finance-header-actions .month-switcher {
+        grid-column: span 2;
+        justify-content: space-between;
+    }
+
+    .net-inline {
+        display: block;
+        font-size: 11px;
+        margin-top: 3px;
+    }
+
+    .stat-card h2 {
+        font-size: 21px;
+        line-height: 1.15;
+    }
+
+    .finanzas-lock {
+        min-height: auto;
+        padding: 12px 0 24px;
+    }
+
+    .mobile-nav-item:focus {
+        outline: none;
+    }
+}
