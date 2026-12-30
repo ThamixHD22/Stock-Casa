@@ -166,6 +166,9 @@ export const FINANZAS_SQL = `CREATE TABLE IF NOT EXISTS public.finanzas (
     actualizado_en TIMESTAMPTZ DEFAULT NOW()
 );
 
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.finanzas TO authenticated;
+GRANT USAGE, SELECT ON SEQUENCE public.finanzas_id_seq TO authenticated;
+
 ALTER TABLE public.finanzas ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Usuarios autenticados gestionan finanzas" ON public.finanzas;
