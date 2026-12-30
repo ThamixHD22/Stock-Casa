@@ -79,6 +79,12 @@ function isTableOrPermissionError(error) {
 // CÁLCULOS DE NIVEL Y RETIROS
 // =====================================
 
+export const KCD_WITHDRAW_FEE = 0.10; // 10% de comisión al retirar
+
+export function getNetAfterFee(amount) {
+    return (Number(amount) || 0) * (1 - KCD_WITHDRAW_FEE);
+}
+
 export function getLevelInfo(nivel) {
     return KCD_LEVELS[nivel] || KCD_LEVELS.P2;
 }
