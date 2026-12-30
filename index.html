@@ -4,23 +4,23 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
-    <title>StockCasa | Inventario familiar</title>
+    <title>StockCasa | Inventario y Finanzas</title>
 
     <link rel="icon" type="image/png" href="icon.png">
     <link rel="apple-touch-icon" href="icon.png">
     <meta name="theme-color" content="#09090b">
-    <meta name="description" content="Sistema de inventario familiar">
+    <meta name="description" content="Sistema de inventario y finanzas familiares">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="css/styles.css?v=4">
+    <link rel="stylesheet" href="css/styles.css?v=5">
 </head>
 
 <body>
 
-    <!-- PANTALLA DE INICIO DE SESIÓN -->
+    <!-- PANTALLA DE INICIO DE SESIÓN PRINCIPAL -->
     <div id="login-screen" class="login-screen">
         <div class="login-backdrop" aria-hidden="true"></div>
         <div class="login-card">
@@ -86,9 +86,28 @@
                 </div>
                 <div>
                     <h2>STOCKCASA</h2>
-                    <small>INVENTARIO FAMILIAR</small>
+                    <small>HOGAR &amp; FINANZAS</small>
                 </div>
             </div>
+
+            <!-- PESTAÑAS DE NAVEGACIÓN SUPERIOR (PC) -->
+            <nav class="nav-tabs" aria-label="Secciones principales">
+                <button type="button" class="nav-tab active" data-section="inicio">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+                        <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+                        <line x1="12" y1="22.08" x2="12" y2="12"/>
+                    </svg>
+                    <span>Inicio</span>
+                </button>
+                <button type="button" class="nav-tab" data-section="finanzas">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="2" y="5" width="20" height="14" rx="2"/>
+                        <line x1="2" y1="10" x2="22" y2="10"/>
+                    </svg>
+                    <span>Finanzas</span>
+                </button>
+            </nav>
 
             <div class="topbar-actions">
                 <span id="user-badge" class="user-badge" title="Usuario conectado"></span>
@@ -104,7 +123,7 @@
                         <line x1="21" y1="12" x2="23" y2="12"/>
                         <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
                         <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
-                    </button>
+                    </svg>
                     <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
                     </svg>
@@ -123,166 +142,376 @@
 
         <main class="container">
 
-            <section class="welcome">
-                <div class="welcome-text">
-                    <p class="eyebrow">PANEL PRINCIPAL</p>
-                    <h1>Inventario de casa</h1>
-                    <p>Controlá todo lo que tenemos en casa de forma simple y rápida.</p>
-                </div>
-            </section>
-
-            <section class="stats-grid" aria-label="Resumen de inventario">
-                <article class="stat-card">
-                    <div class="stat-header">
-                        <span class="stat-label">Total</span>
-                        <span class="stat-icon neutral">📦</span>
+            <!-- ==========================================
+                 VISTA 1: INICIO (CONTROL DE STOCK)
+                 ========================================== -->
+            <div id="view-inicio">
+                <section class="welcome">
+                    <div class="welcome-text">
+                        <p class="eyebrow">PANEL PRINCIPAL</p>
+                        <h1>Inventario de casa</h1>
+                        <p>Controlá todo lo que tenemos en casa de forma simple y rápida.</p>
                     </div>
-                    <h2 id="total-products">0</h2>
-                    <p>Productos registrados</p>
-                </article>
+                </section>
 
-                <article class="stat-card success">
-                    <div class="stat-header">
-                        <span class="stat-label">Saludable</span>
-                        <span class="stat-icon ok">✓</span>
-                    </div>
-                    <h2 id="healthy-count">0</h2>
-                    <p>Con stock suficiente</p>
-                </article>
+                <section class="stats-grid" aria-label="Resumen de inventario">
+                    <article class="stat-card">
+                        <div class="stat-header">
+                            <span class="stat-label">Total</span>
+                            <span class="stat-icon neutral">📦</span>
+                        </div>
+                        <h2 id="total-products">0</h2>
+                        <p>Productos registrados</p>
+                    </article>
 
-                <article class="stat-card warning" id="stat-shopping-card" role="button" tabindex="0" title="Ver lista de compras">
-                    <div class="stat-header">
-                        <span class="stat-label">Reponer</span>
-                        <span class="stat-icon warn">🛒</span>
-                    </div>
-                    <h2 id="shopping-count">0</h2>
-                    <p>Pendientes de compra</p>
-                </article>
+                    <article class="stat-card success">
+                        <div class="stat-header">
+                            <span class="stat-label">Saludable</span>
+                            <span class="stat-icon ok">✓</span>
+                        </div>
+                        <h2 id="healthy-count">0</h2>
+                        <p>Con stock suficiente</p>
+                    </article>
 
-                <article class="stat-card danger">
-                    <div class="stat-header">
-                        <span class="stat-label">Sin stock</span>
-                        <span class="stat-icon low">!</span>
-                    </div>
-                    <h2 id="out-of-stock-count">0</h2>
-                    <p>Productos agotados</p>
-                </article>
-            </section>
+                    <article class="stat-card warning" id="stat-shopping-card" role="button" tabindex="0" title="Ver lista de compras">
+                        <div class="stat-header">
+                            <span class="stat-label">Reponer</span>
+                            <span class="stat-icon warn">🛒</span>
+                        </div>
+                        <h2 id="shopping-count">0</h2>
+                        <p>Pendientes de compra</p>
+                    </article>
 
-            <section class="toolbar" aria-label="Herramientas de búsqueda y filtrado">
-                <div class="search-box">
-                    <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <circle cx="11" cy="11" r="8"/>
-                        <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-                    </svg>
-                    <input
-                        type="search"
-                        id="search-product"
-                        placeholder="Buscar producto o nota..."
-                    >
-                </div>
+                    <article class="stat-card danger">
+                        <div class="stat-header">
+                            <span class="stat-label">Sin stock</span>
+                            <span class="stat-icon low">!</span>
+                        </div>
+                        <h2 id="out-of-stock-count">0</h2>
+                        <p>Productos agotados</p>
+                    </article>
+                </section>
 
-                <select id="filter-category" aria-label="Filtrar por categoría">
-                    <option value="">Todas las categorías</option>
-                </select>
-
-                <select id="sort-products" aria-label="Ordenar productos">
-                    <option value="name-asc">Orden: Nombre (A-Z)</option>
-                    <option value="stock-asc">Orden: Menor stock</option>
-                    <option value="stock-desc">Orden: Mayor stock</option>
-                    <option value="recent">Orden: Recién actualizados</option>
-                </select>
-
-                <div class="toolbar-right">
-                    <button id="view-toggle" class="icon-button view-toggle-btn" type="button" title="Cambiar vista cuadrícula / lista" aria-label="Cambiar vista">
-                        <svg class="grid-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="3" y="3" width="7" height="7" rx="1"/>
-                            <rect x="14" y="3" width="7" height="7" rx="1"/>
-                            <rect x="14" y="14" width="7" height="7" rx="1"/>
-                            <rect x="3" y="14" width="7" height="7" rx="1"/>
+                <section class="toolbar" aria-label="Herramientas de búsqueda y filtrado">
+                    <div class="search-box">
+                        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8"/>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
                         </svg>
-                        <svg class="list-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                            <line x1="8" y1="6" x2="21" y2="6"/>
-                            <line x1="8" y1="12" x2="21" y2="12"/>
-                            <line x1="8" y1="18" x2="21" y2="18"/>
-                            <line x1="3" y1="6" x2="3.01" y2="6"/>
-                            <line x1="3" y1="12" x2="3.01" y2="12"/>
-                            <line x1="3" y1="18" x2="3.01" y2="18"/>
-                        </svg>
-                    </button>
-
-                    <button id="add-product-button" class="btn-primary" type="button">
-                        + Agregar producto
-                    </button>
-                </div>
-            </section>
-
-            <!-- CHIPS RÁPIDOS DE CATEGORÍA (IDEAL PARA MÓVIL Y PC) -->
-            <div id="category-pills" class="category-pills" role="tablist" aria-label="Filtros rápidos"></div>
-
-            <section id="inventory-section" class="products-section">
-                <div class="section-heading">
-                    <h2>Productos</h2>
-                    <span id="product-counter">0 productos</span>
-                </div>
-
-                <div id="products-list" class="products-grid">
-                    <p class="empty-state">Cargando productos...</p>
-                </div>
-            </section>
-
-            <section id="shopping-section" class="shopping-section">
-                <div class="section-heading">
-                    <div>
-                        <h2>🛒 Lista de compras</h2>
-                        <p class="shopping-description">
-                            Productos con stock igual o menor al mínimo configurado.
-                        </p>
+                        <input
+                            type="search"
+                            id="search-product"
+                            placeholder="Buscar producto o nota..."
+                        >
                     </div>
 
-                    <div class="shopping-actions">
-                        <button id="copy-shopping-list" class="secondary-button" type="button" title="Copiar lista para WhatsApp">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
-                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                    <select id="filter-category" aria-label="Filtrar por categoría">
+                        <option value="">Todas las categorías</option>
+                    </select>
+
+                    <select id="sort-products" aria-label="Ordenar productos">
+                        <option value="name-asc">Orden: Nombre (A-Z)</option>
+                        <option value="stock-asc">Orden: Menor stock</option>
+                        <option value="stock-desc">Orden: Mayor stock</option>
+                        <option value="recent">Orden: Recién actualizados</option>
+                    </select>
+
+                    <div class="toolbar-right">
+                        <button id="view-toggle" class="icon-button view-toggle-btn" type="button" title="Cambiar vista cuadrícula / lista" aria-label="Cambiar vista">
+                            <svg class="grid-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="3" width="7" height="7" rx="1"/>
+                                <rect x="14" y="3" width="7" height="7" rx="1"/>
+                                <rect x="14" y="14" width="7" height="7" rx="1"/>
+                                <rect x="3" y="14" width="7" height="7" rx="1"/>
                             </svg>
-                            <span>Copiar lista</span>
+                            <svg class="list-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="8" y1="6" x2="21" y2="6"/>
+                                <line x1="8" y1="12" x2="21" y2="12"/>
+                                <line x1="8" y1="18" x2="21" y2="18"/>
+                                <line x1="3" y1="6" x2="3.01" y2="6"/>
+                                <line x1="3" y1="12" x2="3.01" y2="12"/>
+                                <line x1="3" y1="18" x2="3.01" y2="18"/>
+                            </svg>
                         </button>
 
-                        <button id="export-shopping-pdf" class="pdf-button" type="button">
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                                <path d="M14 2v6h6M8 13h8M8 17h5"/>
-                            </svg>
-                            <span>Descargar PDF</span>
+                        <button id="add-product-button" class="btn-primary" type="button">
+                            + Agregar producto
                         </button>
                     </div>
-                </div>
+                </section>
 
-                <div id="shopping-list">
-                    <p class="empty-state">No hay productos pendientes.</p>
-                </div>
-            </section>
+                <!-- CHIPS RÁPIDOS DE CATEGORÍA -->
+                <div id="category-pills" class="category-pills" role="tablist" aria-label="Filtros rápidos"></div>
+
+                <section id="inventory-section" class="products-section">
+                    <div class="section-heading">
+                        <h2>Productos</h2>
+                        <span id="product-counter">0 productos</span>
+                    </div>
+
+                    <div id="products-list" class="products-grid">
+                        <p class="empty-state">Cargando productos...</p>
+                    </div>
+                </section>
+
+                <section id="shopping-section" class="shopping-section">
+                    <div class="section-heading">
+                        <div>
+                            <h2>🛒 Lista de compras</h2>
+                            <p class="shopping-description">
+                                Productos con stock igual o menor al mínimo configurado.
+                            </p>
+                        </div>
+
+                        <div class="shopping-actions">
+                            <button id="copy-shopping-list" class="secondary-button" type="button" title="Copiar lista para WhatsApp">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                                </svg>
+                                <span>Copiar lista</span>
+                            </button>
+
+                            <button id="export-shopping-pdf" class="pdf-button" type="button">
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                                    <path d="M14 2v6h6M8 13h8M8 17h5"/>
+                                </svg>
+                                <span>Descargar PDF</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="shopping-list">
+                        <p class="empty-state">No hay productos pendientes.</p>
+                    </div>
+                </section>
+            </div>
+
+            <!-- ==========================================
+                 VISTA 2: FINANZAS (PROTEGIDA CON CLAVE)
+                 ========================================== -->
+            <div id="view-finanzas" class="hidden">
+
+                <!-- PANTALLA DE BLOQUEO DE FINANZAS -->
+                <section id="finanzas-lock" class="finanzas-lock">
+                    <div class="login-card">
+                        <div class="brand-icon lock-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="26" height="26">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                            </svg>
+                        </div>
+                        <h1>Acceso a Finanzas</h1>
+                        <p>Área privada para controlar pagos, servicios y cuotas.</p>
+
+                        <form id="finanzas-login-form">
+                            <div class="field-group">
+                                <label for="fin-user">Usuario</label>
+                                <input
+                                    type="text"
+                                    id="fin-user"
+                                    placeholder="Tu usuario"
+                                    autocomplete="username"
+                                    required
+                                >
+                            </div>
+
+                            <div class="field-group">
+                                <label for="fin-pass">Contraseña</label>
+                                <div class="password-wrapper">
+                                    <input
+                                        type="password"
+                                        id="fin-pass"
+                                        placeholder="Tu contraseña"
+                                        autocomplete="current-password"
+                                        required
+                                    >
+                                    <button type="button" id="toggle-fin-password" class="icon-btn" aria-label="Mostrar u ocultar contraseña">
+                                        <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                                            <circle cx="12" cy="12" r="3"/>
+                                        </svg>
+                                        <svg class="eye-closed hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                                            <line x1="1" y1="1" x2="23" y2="23"/>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <button type="submit" class="btn-primary">
+                                Desbloquear Finanzas
+                            </button>
+
+                            <p id="finanzas-login-error" class="error-message" role="alert"></p>
+                        </form>
+                    </div>
+                </section>
+
+                <!-- CONTENIDO DE FINANZAS -->
+                <section id="finanzas-content" class="hidden">
+
+                    <!-- AVISO OPCIONAL DE SINCRONIZACIÓN SUPABASE -->
+                    <div id="supabase-sync-banner" class="sync-banner hidden">
+                        <div class="sync-banner-text">
+                            <strong>Modo local activo:</strong> Para sincronizar tus finanzas entre el teléfono y la PC, creá la tabla <code>finanzas</code> en Supabase.
+                        </div>
+                        <button type="button" id="copy-sql-btn" class="secondary-button">
+                            Copiar SQL para Supabase
+                        </button>
+                    </div>
+
+                    <section class="welcome finance-welcome">
+                        <div class="welcome-text">
+                            <p class="eyebrow">FINANZAS PERSONALES</p>
+                            <h1>Control de pagos y gastos</h1>
+                            <p>Administrá servicios, préstamos, vencimientos y evolución mensual.</p>
+                        </div>
+
+                        <div class="finance-header-actions">
+                            <div class="month-switcher" aria-label="Seleccionar mes">
+                                <button type="button" id="finance-prev-month" class="icon-button" aria-label="Mes anterior">‹</button>
+                                <input type="month" id="finance-month-input" aria-label="Mes y año">
+                                <button type="button" id="finance-next-month" class="icon-button" aria-label="Mes siguiente">›</button>
+                            </div>
+
+                            <button type="button" id="lock-finanzas-btn" class="secondary-button" title="Bloquear sección Finanzas">
+                                🔒 Bloquear
+                            </button>
+                        </div>
+                    </section>
+
+                    <!-- KPIs DE FINANZAS -->
+                    <section class="stats-grid" aria-label="Resumen financiero del mes">
+                        <article class="stat-card">
+                            <div class="stat-header">
+                                <span class="stat-label">Total del mes</span>
+                                <span class="stat-icon neutral">💰</span>
+                            </div>
+                            <h2 id="fin-total-month">$ 0</h2>
+                            <p id="fin-total-count">0 compromisos</p>
+                        </article>
+
+                        <article class="stat-card success">
+                            <div class="stat-header">
+                                <span class="stat-label">Pagado</span>
+                                <span class="stat-icon ok">✓</span>
+                            </div>
+                            <h2 id="fin-paid-month">$ 0</h2>
+                            <p id="fin-paid-percent">0% completado</p>
+                        </article>
+
+                        <article class="stat-card warning">
+                            <div class="stat-header">
+                                <span class="stat-label">Pendiente</span>
+                                <span class="stat-icon warn">⏳</span>
+                            </div>
+                            <h2 id="fin-pending-month">$ 0</h2>
+                            <p id="fin-pending-count">0 por pagar</p>
+                        </article>
+
+                        <article class="stat-card danger">
+                            <div class="stat-header">
+                                <span class="stat-label">Urgentes / Vencidos</span>
+                                <span class="stat-icon low">!</span>
+                            </div>
+                            <h2 id="fin-due-count">0</h2>
+                            <p>Vencen pronto o vencidos</p>
+                        </article>
+                    </section>
+
+                    <!-- GRÁFICA MES A MES -->
+                    <section class="chart-card" aria-label="Gráfica mensual">
+                        <div class="section-heading">
+                            <div>
+                                <h2>Evolución mes a mes</h2>
+                                <p class="shopping-description">Comparativa de montos pagados y pendientes en los últimos 6 meses.</p>
+                            </div>
+                            <div class="chart-legend">
+                                <span class="legend-item"><i class="dot paid"></i> Pagado</span>
+                                <span class="legend-item"><i class="dot pending"></i> Pendiente</span>
+                            </div>
+                        </div>
+                        <div id="finance-chart-container" class="chart-container"></div>
+                    </section>
+
+                    <!-- BARRA DE HERRAMIENTAS DE FINANZAS -->
+                    <section class="toolbar finance-toolbar" aria-label="Filtros de finanzas">
+                        <div class="search-box">
+                            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="11" cy="11" r="8"/>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                            </svg>
+                            <input type="search" id="finance-search" placeholder="Buscar servicio, préstamo o nota...">
+                        </div>
+
+                        <select id="finance-frequency-filter" aria-label="Filtrar por frecuencia">
+                            <option value="">Todas las frecuencias</option>
+                            <option value="mensual">Mensual</option>
+                            <option value="quincenal">Quincenal</option>
+                            <option value="semanal">Semanal</option>
+                            <option value="unica">Única vez</option>
+                        </select>
+
+                        <div class="finance-toolbar-buttons">
+                            <button type="button" id="generate-recurring-btn" class="secondary-button" title="Copiar pagos mensuales o quincenales del mes anterior">
+                                ↻ Traer recurrentes
+                            </button>
+                            <button type="button" id="add-finance-button" class="btn-primary">
+                                + Nuevo pago
+                            </button>
+                        </div>
+                    </section>
+
+                    <div id="finance-status-pills" class="category-pills" role="tablist" aria-label="Filtrar por estado">
+                        <button type="button" class="pill-btn active" data-fin-status="">Todos</button>
+                        <button type="button" class="pill-btn pill-alert" data-fin-status="pendiente">⏳ Pendientes</button>
+                        <button type="button" class="pill-btn" data-fin-status="pagado">✓ Pagados</button>
+                        <button type="button" class="pill-btn pill-alert" data-fin-status="vencido">⚠️ Vencidos</button>
+                    </div>
+
+                    <!-- LISTA DE PAGOS -->
+                    <section class="finances-section">
+                        <div class="section-heading">
+                            <h2>Pagos del mes</h2>
+                            <span id="finance-counter">0 pagos</span>
+                        </div>
+                        <div id="finances-list" class="finances-grid">
+                            <p class="empty-state">Cargando finanzas...</p>
+                        </div>
+                    </section>
+
+                </section>
+            </div>
 
         </main>
 
         <!-- NAVEGACIÓN INFERIOR PARA MÓVIL -->
         <nav class="mobile-nav" aria-label="Navegación móvil">
-            <button type="button" class="mobile-nav-item active" data-target="inventory-section">
+            <button type="button" class="mobile-nav-item active" data-mobile-section="inicio">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
                     <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
                     <line x1="12" y1="22.08" x2="12" y2="12"/>
                 </svg>
-                <span>Inventario</span>
+                <span>Inicio</span>
             </button>
 
-            <button type="button" class="mobile-nav-item fab-center" id="mobile-add-btn" aria-label="Agregar producto">
+            <button type="button" class="mobile-nav-item" data-mobile-section="finanzas">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="5" width="20" height="14" rx="2"/>
+                    <line x1="2" y1="10" x2="22" y2="10"/>
+                </svg>
+                <span>Finanzas</span>
+            </button>
+
+            <button type="button" class="mobile-nav-item fab-center" id="mobile-add-btn" aria-label="Agregar">
                 <span class="fab-circle">+</span>
                 <span>Agregar</span>
             </button>
 
-            <button type="button" class="mobile-nav-item" data-target="shopping-section">
+            <button type="button" class="mobile-nav-item" data-mobile-section="shopping">
                 <div class="nav-icon-wrap">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="9" cy="21" r="1"/>
@@ -295,7 +524,7 @@
             </button>
         </nav>
 
-        <!-- MODAL DE PRODUCTO -->
+        <!-- MODAL DE PRODUCTO (STOCK) -->
         <div id="product-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
             <div class="modal-content">
                 <div class="modal-header">
@@ -375,14 +604,95 @@
             </div>
         </div>
 
+        <!-- MODAL DE PAGO / GASTO (FINANZAS) -->
+        <div id="finance-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="finance-modal-title">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 id="finance-modal-title">Nuevo pago o gasto</h2>
+                    <button id="close-finance-modal" type="button" aria-label="Cerrar modal">✕</button>
+                </div>
+
+                <form id="finance-form">
+                    <input type="hidden" id="finance-id">
+
+                    <div class="field-group">
+                        <label for="finance-name">Concepto / Servicio</label>
+                        <input
+                            type="text"
+                            id="finance-name"
+                            placeholder="Ej. Luz, Agua, Préstamo Banco, Internet..."
+                            required
+                        >
+                    </div>
+
+                    <div class="form-row">
+                        <div class="field-group">
+                            <label for="finance-amount">Monto ($)</label>
+                            <input
+                                type="number"
+                                id="finance-amount"
+                                min="0"
+                                step="0.01"
+                                placeholder="0.00"
+                                required
+                            >
+                        </div>
+
+                        <div class="field-group">
+                            <label for="finance-due-date">Fecha límite de pago</label>
+                            <input
+                                type="date"
+                                id="finance-due-date"
+                                required
+                            >
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="field-group">
+                            <label for="finance-frequency">Frecuencia</label>
+                            <select id="finance-frequency" required>
+                                <option value="mensual">Mensual</option>
+                                <option value="quincenal">Quincenal</option>
+                                <option value="semanal">Semanal</option>
+                                <option value="unica">Única vez</option>
+                            </select>
+                        </div>
+
+                        <div class="field-group">
+                            <label for="finance-status">Estado</label>
+                            <select id="finance-status" required>
+                                <option value="pendiente">Pendiente</option>
+                                <option value="pagado">Pagado</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="field-group">
+                        <label for="finance-notes">Notas (opcional)</label>
+                        <textarea
+                            id="finance-notes"
+                            placeholder="Ej. Este préstamo del banco lo termino el mes que viene..."
+                        ></textarea>
+                    </div>
+
+                    <button type="submit" id="save-finance-button" class="btn-primary">
+                        Guardar pago
+                    </button>
+
+                    <p id="finance-form-error" class="error-message" role="alert"></p>
+                </form>
+            </div>
+        </div>
+
         <!-- MODAL DE CONFIRMACIÓN PARA ELIMINAR -->
         <div id="confirm-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
             <div class="modal-content modal-sm">
                 <div class="modal-header">
-                    <h2 id="confirm-title">Eliminar producto</h2>
+                    <h2 id="confirm-title">Confirmar eliminación</h2>
                     <button id="close-confirm" type="button" aria-label="Cerrar">✕</button>
                 </div>
-                <p id="confirm-message" class="confirm-text">¿Estás seguro de que querés eliminar este producto?</p>
+                <p id="confirm-message" class="confirm-text">¿Estás seguro de que querés eliminar este elemento?</p>
                 <div class="confirm-actions">
                     <button id="confirm-cancel" type="button" class="secondary-button">Cancelar</button>
                     <button id="confirm-accept" type="button" class="danger-button">Eliminar</button>
@@ -394,7 +704,7 @@
 
     </div>
 
-    <script type="module" src="js/app.js?v=4"></script>
+    <script type="module" src="js/app.js?v=5"></script>
 
 </body>
 </html>
