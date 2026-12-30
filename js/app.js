@@ -490,104 +490,47 @@ function renderShoppingList() {
         return;
     }
 
-    // Agrupar por categoría para mantener la lista prolija y ordenada
-    const groups = new Map();
-    shoppingProducts.forEach(product => {
-        const catName = product.categorias?.nombre || 'Sin categoría';
-        if (!groups.has(catName)) groups.set(catName, []);
-        groups.get(catName).push(product);
-    });
-
-    const sortedGroups = Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0], 'es'));
-
-    shoppingList.innerHTML = sortedGroups.map(([catName, items]) => `
-        <div class="shopping-group">
-            <div class="shopping-group-header">
-                <span>${escapeHTML(catName)}</span>
-                <span class="shopping-group-count">${items.length}</span>
+    shoppingList.innerHTML = shoppingProducts.map(product => `
+        <div class="shopping-item">
+            <div class="shopping-item-info">
+                <span class="shopping-item-name">${escapeHTML(product.nombre)}</span>
+                <span class="shopping-item-meta">
+                    ${escapeHTML(product.categorias?.nombre || 'Sin categoría')}
+                    · Mínimo: ${Number(product.stock_minimo)} ${escapeHTML(product.unidad)}
+                </span>
             </div>
-            ${items.map(product => {
-                const qty = Number(product.cantidad);
-                const isEmpty = qty <= 0;
-                return `
-                    <div class="shopping-item">
-                        <div class="shopping-item-info">
-                            <div class="shopping-item-title-row">
-                                <span class="shopping-item-name">${escapeHTML(product.nombre)}</span>
-                                <span class="product-status ${isEmpty ? 'status-empty' : 'status-low'}">
-                                    ${isEmpty ? 'AGOTADO' : 'BAJO'}
-                                </span>
-                            </div>
-                            <span class="shopping-item-meta">
-                                Mín: ${Number(product.stock_minimo)} ${escapeHTML(product.unidad)}${product.observaciones ? ` · 📝 ${escapeHTML(product.observaciones)}` : ''}
-                            </span>
-                        </div>
 
-                        <div class="shopping-item-right">
-                            <div class="shopping-controls">
-                                <button
-                                    type="button"
-                                    class="shopping-step-btn"
-                                    data-shop-action="minus"
-                                    data-id="${product.id}"
-                                    aria-label="Restar 1 a ${escapeHTML(product.nombre)}"
-                                    ${isEmpty ? 'disabled' : ''}>
-                                    −
-                                </button>
-                                <span class="shopping-item-qty">
-                                    ${qty} ${escapeHTML(product.unidad)}
-                                </span>
-                                <button
-                                    type="button"
-                                    class="shopping-step-btn plus"
-                                    data-shop-action="plus"
-                                    data-id="${product.id}"
-                                    title="Sumar 1 unidad al stock"
-                                    aria-label="Sumar 1 a ${escapeHTML(product.nombre)}">
-                                    +
-                                </button>
-                                <button
-                                    type="button"
-                                    class="shopping-edit-btn"
-                                    data-shop-action="edit"
-                                    data-id="${product.id}"
-                                    title="Editar producto"
-                                    aria-label="Editar ${escapeHTML(product.nombre)}">
-                                    ✏️
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                `;
-            }).join('')}
+            <div class="shopping-item-right">
+                <span class="shopping-item-qty">
+                    ${Number(product.cantidad)} ${escapeHTML(product.unidad)}
+                </span>
+                <button
+                    type="button"
+                    class="restock-btn"
+                    data-restock-id="${product.id}"
+                    title="Sumar 1 unidad al stock">
+                    +1 Reponer
+                </button>
+            </div>
         </div>
     `).join('');
 }
 
 if (shoppingList) {
     shoppingList.addEventListener('click', async event => {
-        const btn = event.target.closest('button[data-shop-action]');
+        const btn = event.target.closest('button[data-restock-id]');
         if (!btn) return;
 
-        const id = Number(btn.dataset.id);
-        const action = btn.dataset.shopAction;
+        const id = Number(btn.dataset.restockId);
         const product = products.find(item => item.id === id);
         if (!product) return;
 
-        if (action === 'edit') {
-            openProductModal(product);
-            return;
-        }
-
-        const currentQty = Number(product.cantidad);
-        if (action === 'minus' && currentQty <= 0) return;
-
-        const nextQty = action === 'plus' ? currentQty + 1 : Math.max(0, currentQty - 1);
-
         btn.disabled = true;
         try {
-            await updateProduct(id, { cantidad: nextQty });
-            showToast(action === 'plus' ? `+1 ${product.nombre}` : `-1 ${product.nombre}`);
+            await updateProduct(id, {
+                cantidad: Number(product.cantidad) + 1
+            });
+            showToast(`+1 ${product.nombre} repuesto`);
             await loadProducts();
         } catch (error) {
             console.error(error);
