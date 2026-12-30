@@ -21,13 +21,16 @@ function writeLocal(items) {
     localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(items));
 }
 
-function isMissingTableError(error) {
+function isTableOrPermissionError(error) {
     if (!error) return false;
     const msg = `${error.message || ''} ${error.details || ''} ${error.code || ''}`.toLowerCase();
     return (
         error.code === '42P01' ||
         error.code === 'PGRST205' ||
-        msg.includes('finanzas') && (msg.includes('does not exist') || msg.includes('not found') || msg.includes('could not find'))
+        error.code === '42501' ||
+        msg.includes('permission denied') ||
+        msg.includes('row-level security') ||
+        (msg.includes('finanzas') && (msg.includes('does not exist') || msg.includes('not found') || msg.includes('could not find')))
     );
 }
 
@@ -41,7 +44,7 @@ export async function getFinances() {
         .order('fecha_vencimiento', { ascending: true });
 
     if (error) {
-        if (isMissingTableError(error)) {
+        if (isTableOrPermissionError(error)) {
             usingLocalFallback = true;
             return readLocal().sort((a, b) =>
                 String(a.fecha_vencimiento || '').localeCompare(String(b.fecha_vencimiento || ''))
@@ -78,7 +81,7 @@ export async function addFinance(item) {
         .single();
 
     if (error) {
-        if (isMissingTableError(error)) {
+        if (isTableOrPermissionError(error)) {
             usingLocalFallback = true;
             return addFinance(item);
         }
@@ -116,7 +119,7 @@ export async function updateFinance(id, changes) {
         .single();
 
     if (error) {
-        if (isMissingTableError(error)) {
+        if (isTableOrPermissionError(error)) {
             usingLocalFallback = true;
             return updateFinance(id, changes);
         }
@@ -142,7 +145,7 @@ export async function deleteFinance(id) {
         .eq('id', id);
 
     if (error) {
-        if (isMissingTableError(error)) {
+        if (isTableOrPermissionError(error)) {
             usingLocalFallback = true;
             return deleteFinance(id);
         }
@@ -164,6 +167,8 @@ export const FINANZAS_SQL = `CREATE TABLE IF NOT EXISTS public.finanzas (
 );
 
 ALTER TABLE public.finanzas ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Usuarios autenticados gestionan finanzas" ON public.finanzas;
 
 CREATE POLICY "Usuarios autenticados gestionan finanzas"
 ON public.finanzas
