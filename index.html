@@ -15,7 +15,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="css/styles.css?v=5">
+    <link rel="stylesheet" href="css/styles.css?v=6">
 </head>
 
 <body>
@@ -838,13 +838,20 @@
                         <input type="text" id="kcd-member-name" placeholder="Ej. Gusti, Pablo..." required>
                     </div>
 
-                    <div class="field-group">
-                        <label for="kcd-member-level">Nivel en KCD</label>
-                        <select id="kcd-member-level" required>
-                            <option value="P3">P3 — $800 × 20 tareas ($16.000/día · Retira Jueves)</option>
-                            <option value="P2">P2 — $480 × 10 tareas ($4.800/día · Retira Martes)</option>
-                            <option value="P1">P1 — $250 × 5 tareas ($1.250/día · Retira Lunes)</option>
-                        </select>
+                    <div class="form-row">
+                        <div class="field-group">
+                            <label for="kcd-member-level">Nivel en KCD</label>
+                            <select id="kcd-member-level" required>
+                                <option value="P3">P3 — $800 × 20 tareas ($16.000/día · Jueves)</option>
+                                <option value="P2">P2 — $480 × 10 tareas ($4.800/día · Martes)</option>
+                                <option value="P1">P1 — $250 × 5 tareas ($1.250/día · Lunes)</option>
+                            </select>
+                        </div>
+
+                        <div class="field-group">
+                            <label for="kcd-member-balance">Saldo actual en cuenta ($)</label>
+                            <input type="number" id="kcd-member-balance" min="0" step="0.01" placeholder="0" value="0">
+                        </div>
                     </div>
 
                     <div class="field-group">
@@ -883,8 +890,10 @@
                         </div>
 
                         <div class="field-group">
-                            <label for="kcd-inv-holder">Titular (opcional)</label>
-                            <input type="text" id="kcd-inv-holder" placeholder="Ej. Gusti">
+                            <label for="kcd-inv-holder">Cuenta / Titular</label>
+                            <select id="kcd-inv-holder" required>
+                                <option value="">Seleccionar miembro...</option>
+                            </select>
                         </div>
                     </div>
 
@@ -980,7 +989,7 @@
 
     </div>
 
-    <script type="module" src="js/app.js?v=5"></script>
+    <script type="module" src="js/app.js?v=6"></script>
 
 </body>
 </html>
