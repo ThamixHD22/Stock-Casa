@@ -2,6 +2,9 @@ import { supabase } from './database.js';
 
 const MEMBERS_KEY = 'stockcasa-kcd-members-v1';
 const INVESTMENTS_KEY = 'stockcasa-kcd-investments-v1';
+const KCD_STATUS_KEY = 'stockcasa-kcd-status-v1';
+
+export const WORKING_DAYS_PER_WEEK = 6; // Lunes a Sábado (domingos no se trabaja)
 
 let usingLocalMembers = false;
 let usingLocalInvestments = false;
@@ -83,6 +86,66 @@ export const KCD_WITHDRAW_FEE = 0.10; // 10% de comisión al retirar
 
 export function getNetAfterFee(amount) {
     return (Number(amount) || 0) * (1 - KCD_WITHDRAW_FEE);
+}
+
+export function getKcdStatusConfig() {
+    const def = { maintenance: false, holidays: [] };
+    const stored = readLocal(KCD_STATUS_KEY, def);
+    return {
+        maintenance: Boolean(stored?.maintenance),
+        holidays: Array.isArray(stored?.holidays) ? stored.holidays : []
+    };
+}
+
+export function saveKcdStatusConfig(config) {
+    writeLocal(KCD_STATUS_KEY, config);
+}
+
+export function getTodayIso() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+export function getTodayWorkStatus() {
+    const now = new Date();
+    const config = getKcdStatusConfig();
+    const todayIso = getTodayIso();
+
+    if (config.maintenance) {
+        return { isWorkingDay: false, reason: 'Mantenimiento en la app', icon: '🔧' };
+    }
+    if (now.getDay() === 0) {
+        return { isWorkingDay: false, reason: 'Domingo (no se trabaja)', icon: '☀️' };
+    }
+    const holiday = config.holidays.find(h => h.fecha === todayIso);
+    if (holiday) {
+        return {
+            isWorkingDay: false,
+            reason: `Feriado${holiday.motivo ? `: ${holiday.motivo}` : ''} (no se trabaja)`,
+            icon: '📅'
+        };
+    }
+    return { isWorkingDay: true, reason: 'Día laboral activo', icon: '⚡' };
+}
+
+export function getCurrentWeekHolidaysCount() {
+    const config = getKcdStatusConfig();
+    if (!config.holidays.length) return 0;
+
+    const now = new Date();
+    const day = now.getDay();
+    const diffToMonday = day === 0 ? -6 : 1 - day;
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday);
+    const saturday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 5);
+
+    const toIso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const minIso = toIso(monday);
+    const maxIso = toIso(saturday);
+
+    return config.holidays.filter(h => h.fecha >= minIso && h.fecha <= maxIso).length;
 }
 
 export function getLevelInfo(nivel) {
