@@ -2262,3 +2262,41 @@ kcdHolidaysList?.addEventListener('click', event => {
     renderKcdMembers();
     showToast('Feriado quitado');
 });
+
+
+// =====================================
+// PWA: SERVICE WORKER E INSTALACIÓN
+// =====================================
+
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(err => {
+            console.warn('No se pudo registrar el Service Worker:', err);
+        });
+    });
+}
+
+let deferredInstallPrompt = null;
+const installAppBtn = document.getElementById('install-app-btn');
+
+window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    installAppBtn?.classList.remove('hidden');
+});
+
+installAppBtn?.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    if (choice?.outcome === 'accepted') {
+        installAppBtn.classList.add('hidden');
+    }
+    deferredInstallPrompt = null;
+});
+
+window.addEventListener('appinstalled', () => {
+    installAppBtn?.classList.add('hidden');
+    deferredInstallPrompt = null;
+    showToast('¡StockCasa instalada correctamente!');
+});
