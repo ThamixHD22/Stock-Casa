@@ -42,6 +42,8 @@ import {
     KCD_WITHDRAW_TIERS,
     getMaxWithdrawableTier,
     getMemberCommissionBreakdown,
+    getMemberAccent,
+    getWithdrawalProjection,
     WORKING_DAYS_PER_WEEK,
     isKcdUsingLocal,
     KCD_SQL
@@ -86,47 +88,6 @@ let kcdLoaded = false;
 let pendingDelete = null; // { type: 'product' | 'finance' | 'kcd-member' | 'kcd-inv', id: number }
 let activeSection = 'inicio';
 let toastTimer = null;
-
-// =====================================
-// MODO ANDROID TV (?tv=1, SOLO LECTURA)
-// =====================================
-
-const tvQueryParam = new URLSearchParams(window.location.search).get('tv');
-const isTvMode = tvQueryParam === '1' || (tvQueryParam !== '0' && navigator.userAgent.includes('StockCasaTV'));
-const TV_SECTIONS = ['inicio', 'finanzas', 'kcd'];
-let realtimeChannel = null;
-let tvRefreshTimer = null;
-
-const tvLiveBadge = document.getElementById('tv-live-badge');
-const tvLiveText = document.getElementById('tv-live-text');
-const tvRemoteHint = document.getElementById('tv-remote-hint');
-
-function enforceTvReadOnlyFocus() {
-    if (!isTvMode || !appScreen) return;
-    appScreen.querySelectorAll('button, input, select, textarea, a, [tabindex]').forEach(el => {
-        if (el === themeToggle) {
-            el.setAttribute('tabindex', '0');
-            return;
-        }
-        el.setAttribute('tabindex', '-1');
-        if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') {
-            el.readOnly = true;
-            el.disabled = true;
-        }
-    });
-}
-
-if (isTvMode) {
-    document.body.classList.add('tv-mode');
-    tvLiveBadge?.classList.remove('hidden');
-    tvRemoteHint?.classList.remove('hidden');
-
-    if (appScreen) {
-        enforceTvReadOnlyFocus();
-        const tvObserver = new MutationObserver(() => enforceTvReadOnlyFocus());
-        tvObserver.observe(appScreen, { childList: true, subtree: true });
-    }
-}
 
 // =====================================
 // TEMA (OSCURO / CLARO)
@@ -728,7 +689,6 @@ if (statShoppingCard) {
 // =====================================
 
 function openProductModal(product = null) {
-    if (isTvMode) return;
     productForm.reset();
 
     document.getElementById('modal-title').textContent =
@@ -755,7 +715,6 @@ function closeProductModal() {
 }
 
 function openConfirmModal(type, item) {
-    if (isTvMode) return;
     pendingDelete = { type, id: item.id };
     let label = `"${item.nombre}" del inventario`;
     if (type === 'finance') label = `el pago "${item.nombre}"`;
@@ -1014,45 +973,6 @@ document.addEventListener('keydown', event => {
         closeKcdHolidaysModal();
         closeKcdWithdrawModal();
         closeConfirmModal();
-        return;
-    }
-
-    if (!isTvMode) return;
-    if (!loginScreen.classList.contains('hidden')) return;
-
-    const tag = document.activeElement?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-
-    const onThemeToggle = document.activeElement === themeToggle;
-
-    if (event.key === 'ArrowRight' || event.key === 'MediaTrackNext') {
-        event.preventDefault();
-        if (onThemeToggle) themeToggle?.blur();
-        const idx = TV_SECTIONS.indexOf(activeSection);
-        const nextSection = TV_SECTIONS[(idx + 1) % TV_SECTIONS.length];
-        switchSection(nextSection);
-    } else if (event.key === 'ArrowLeft' || event.key === 'MediaTrackPrevious') {
-        event.preventDefault();
-        if (onThemeToggle) themeToggle?.blur();
-        const idx = TV_SECTIONS.indexOf(activeSection);
-        const prevSection = TV_SECTIONS[(idx - 1 + TV_SECTIONS.length) % TV_SECTIONS.length];
-        switchSection(prevSection);
-    } else if (event.key === 'ArrowDown') {
-        event.preventDefault();
-        if (onThemeToggle) {
-            themeToggle?.blur();
-        }
-        window.scrollBy({ top: 260, behavior: 'smooth' });
-    } else if (event.key === 'ArrowUp') {
-        event.preventDefault();
-        if (window.scrollY <= 5 && themeToggle) {
-            themeToggle.focus();
-            return;
-        }
-        window.scrollBy({ top: -260, behavior: 'smooth' });
-    } else if ((event.key === 'Enter' || event.key === 'NumpadEnter') && onThemeToggle) {
-        event.preventDefault();
-        themeToggle?.click();
     }
 });
 
@@ -1086,7 +1006,7 @@ if (financeMonthInput && !financeMonthInput.value) {
 }
 
 function checkFinanzasLock() {
-    const unlocked = isTvMode || sessionStorage.getItem('stockcasa-finanzas-auth') === 'true';
+    const unlocked = sessionStorage.getItem('stockcasa-finanzas-auth') === 'true';
     finanzasLock?.classList.toggle('hidden', unlocked);
     finanzasContent?.classList.toggle('hidden', !unlocked);
 
@@ -1365,7 +1285,6 @@ function renderFinanceChart() {
 }
 
 function openFinanceModal(item = null) {
-    if (isTvMode) return;
     financeForm.reset();
 
     const selectedMonth = financeMonthInput?.value || getCurrentYearMonth();
@@ -1612,72 +1531,6 @@ logoutButton.addEventListener('click', async () => {
 // CONTROLAR SESIÓN
 // =====================================
 
-function setTvLiveStatus(connected) {
-    if (!tvLiveBadge || !tvLiveText) return;
-    tvLiveBadge.classList.toggle('reconnecting', !connected);
-    tvLiveText.textContent = connected ? 'TV · EN VIVO' : 'TV · SINCRONIZANDO';
-}
-
-function setupRealtimeSync() {
-    if (realtimeChannel) return;
-
-    let productsDebounce = null;
-    let categoriesDebounce = null;
-    let financesDebounce = null;
-    let kcdDebounce = null;
-
-    const scheduleReload = (timerRef, fn) => {
-        clearTimeout(timerRef);
-        return setTimeout(() => {
-            fn().catch(err => console.warn('Error en sincronización Realtime:', err));
-        }, 250);
-    };
-
-    realtimeChannel = supabase
-        .channel('stockcasa-realtime-sync')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'productos' }, () => {
-            productsDebounce = scheduleReload(productsDebounce, loadProducts);
-        })
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'categorias' }, () => {
-            categoriesDebounce = scheduleReload(categoriesDebounce, async () => {
-                await loadCategories();
-                await loadProducts();
-            });
-        })
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'finanzas' }, () => {
-            financesDebounce = scheduleReload(financesDebounce, loadFinances);
-        })
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'kcd_miembros' }, () => {
-            kcdDebounce = scheduleReload(kcdDebounce, loadKcdData);
-        })
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'kcd_inversiones' }, () => {
-            kcdDebounce = scheduleReload(kcdDebounce, loadKcdData);
-        })
-        .subscribe(status => {
-            setTvLiveStatus(status === 'SUBSCRIBED');
-        });
-
-    if (isTvMode && !tvRefreshTimer) {
-        tvRefreshTimer = setInterval(() => {
-            loadCategories().then(loadProducts).catch(() => {});
-            loadFinances().catch(() => {});
-            loadKcdData().catch(() => {});
-        }, 30000);
-    }
-}
-
-function teardownRealtimeSync() {
-    if (realtimeChannel) {
-        supabase.removeChannel(realtimeChannel);
-        realtimeChannel = null;
-    }
-    if (tvRefreshTimer) {
-        clearInterval(tvRefreshTimer);
-        tvRefreshTimer = null;
-    }
-    setTvLiveStatus(false);
-}
-
 supabase.auth.onAuthStateChange((event, session) => {
     showApp(!!session);
 
@@ -1690,17 +1543,11 @@ supabase.auth.onAuthStateChange((event, session) => {
             try {
                 await loadCategories();
                 await loadProducts();
-                if (isTvMode) {
-                    await Promise.allSettled([loadFinances(), loadKcdData()]);
-                }
-                setupRealtimeSync();
             } catch (error) {
                 console.error(error);
                 showToast('Error al iniciar StockCasa');
             }
         }, 0);
-    } else {
-        teardownRealtimeSync();
     }
 });
 
@@ -1815,6 +1662,7 @@ async function loadKcdData() {
         renderKcdSummary();
         renderKcdInvestments();
         renderKcdMembers();
+        renderKcdWithdrawProjection();
     } catch (error) {
         console.error(error);
         showToast('Error al cargar KCD e inversiones');
@@ -2028,7 +1876,9 @@ function renderKcdMembers() {
     const weekHolidays = getCurrentWeekHolidaysCount();
     const effectiveWeekDays = Math.max(0, WORKING_DAYS_PER_WEEK - weekHolidays);
 
-    kcdMembersList.innerHTML = kcdMembers.map(member => {
+    kcdMembersList.innerHTML = kcdMembers.map((member, index) => {
+        const accent = getMemberAccent(index);
+        const initial = (member.nombre || '?').trim().charAt(0).toUpperCase();
         const info = getLevelInfo(member.nivel);
         const comm = getMemberCommissionBreakdown(member, kcdMembers);
         const baseDaily = getDailyIncome(member.nivel);
@@ -2059,10 +1909,13 @@ function renderKcdMembers() {
             : '';
 
         return `
-            <article class="finance-card">
+            <article class="finance-card kcd-member-card" style="background: linear-gradient(160deg, ${accent.bg}, var(--surface) 65%); border-color: ${accent.border};">
                 <div>
                     <div class="finance-card-top">
-                        <h3>${escapeHTML(member.nombre)}</h3>
+                        <div class="member-title-wrap">
+                            <span class="member-avatar" style="background: ${accent.bg}; color: ${accent.hex}; border-color: ${accent.border};">${escapeHTML(initial)}</span>
+                            <h3>${escapeHTML(member.nombre)}</h3>
+                        </div>
                         <span class="level-badge level-${escapeHTML(member.nivel)}">${escapeHTML(member.nivel)}</span>
                     </div>
 
@@ -2141,7 +1994,6 @@ kcdInvPills?.addEventListener('click', event => {
 // =====================================
 
 function openKcdMemberModal(member = null) {
-    if (isTvMode) return;
     kcdMemberForm.reset();
     document.getElementById('kcd-member-modal-title').textContent =
         member ? 'Editar miembro KCD' : 'Agregar miembro KCD';
@@ -2252,7 +2104,6 @@ function updateInvPreview() {
 }
 
 function openKcdInvModal(inv = null) {
-    if (isTvMode) return;
     kcdInvForm.reset();
     const today = new Date();
     const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -2442,7 +2293,6 @@ function renderKcdHolidaysList() {
 }
 
 function openKcdHolidaysModal() {
-    if (isTvMode) return;
     const dateInput = document.getElementById('kcd-holiday-date');
     if (dateInput && !dateInput.value) dateInput.value = getTodayIso();
     renderKcdHolidaysList();
@@ -2476,6 +2326,7 @@ kcdHolidayForm?.addEventListener('submit', event => {
     renderKcdHolidaysList();
     renderKcdSummary();
     renderKcdMembers();
+    renderKcdWithdrawProjection();
     showToast('Feriado agregado');
 });
 
@@ -2489,6 +2340,7 @@ kcdHolidaysList?.addEventListener('click', event => {
     renderKcdHolidaysList();
     renderKcdSummary();
     renderKcdMembers();
+    renderKcdWithdrawProjection();
     showToast('Feriado quitado');
 });
 
@@ -2557,7 +2409,6 @@ function updateWithdrawPreview() {
 }
 
 function openKcdWithdrawModal(member) {
-    if (isTvMode) return;
     const balance = Number(member.saldo_actual) || 0;
     const availableTiers = KCD_WITHDRAW_TIERS.filter(t => t <= balance);
 
@@ -2611,3 +2462,80 @@ kcdWithdrawForm?.addEventListener('submit', async event => {
         showToast('No se pudo registrar el retiro');
     }
 });
+
+
+function renderKcdWithdrawProjection() {
+    const container = document.getElementById('kcd-withdraw-projection');
+    const grandTotalEl = document.getElementById('kcd-weekly-withdraw-total');
+    if (!container) return;
+
+    const tuesday = getWithdrawalProjection(2, 'P2', kcdMembers, kcdInvestments);
+    const thursday = getWithdrawalProjection(4, 'P3', kcdMembers, kcdInvestments);
+
+    const grandGross = tuesday.totalTierGross + thursday.totalTierGross;
+    const grandNet = tuesday.totalTierNet + thursday.totalTierNet;
+
+    if (grandTotalEl) {
+        grandTotalEl.innerHTML = `
+            <span>Total Martes + Jueves:</span>
+            <strong>${formatCurrency(grandGross)}</strong>
+            <small>(${formatCurrency(grandNet)} neto -10%)</small>
+        `;
+    }
+
+    const memberColorMap = new Map(
+        kcdMembers.map((m, idx) => [m.id, getMemberAccent(idx)])
+    );
+
+    const renderDayCard = (title, nivel, proj) => {
+        const rowsHTML = proj.rows.length === 0
+            ? `<p class="empty-state">No hay cuentas ${nivel} registradas.</p>`
+            : proj.rows.map(r => {
+                const accent = memberColorMap.get(r.member.id) || { hex: '#818cf8' };
+                const invTag = r.maturingSum > 0
+                    ? `<span class="proj-inv-tag">+ ${formatCurrency(r.maturingSum)} de inversión</span>`
+                    : '';
+                return `
+                    <div class="projection-row">
+                        <div class="projection-member">
+                            <span class="proj-dot" style="background: ${accent.hex};"></span>
+                            <div>
+                                <strong>${escapeHTML(r.member.nombre)}</strong>
+                                <span class="proj-sub">
+                                    Proyectado: ${formatCurrency(r.projectedBalance)} ${invTag}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="projection-amount">
+                            <strong>${r.tier > 0 ? formatCurrency(r.tier) : 'No llega ($3.100)'}</strong>
+                            <span>${r.tier > 0 ? `${formatCurrency(r.net)} neto -10%` : `Faltan ${formatCurrency(3100 - r.projectedBalance)}`}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+        return `
+            <article class="projection-card">
+                <div class="projection-card-header">
+                    <div>
+                        <span class="level-badge level-${nivel}">${nivel}</span>
+                        <h3>${title}</h3>
+                        <p class="proj-date-sub">${escapeHTML(proj.dateLabel)} · 9:30 a 17:30${proj.daysUntil === 0 ? ' (HOY)' : ` (en ${proj.daysUntil}d)`}</p>
+                    </div>
+                    <div class="projection-day-total">
+                        <span>Total a retirar</span>
+                        <strong>${formatCurrency(proj.totalTierGross)}</strong>
+                        <small>${formatCurrency(proj.totalTierNet)} neto -10%</small>
+                    </div>
+                </div>
+                <div class="projection-rows">
+                    ${rowsHTML}
+                </div>
+            </article>
+        `;
+    };
+
+    container.innerHTML =
+        renderDayCard('Retiro Martes', 'P2', tuesday) +
+        renderDayCard('Retiro Jueves', 'P3', thursday);
+}
