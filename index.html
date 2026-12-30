@@ -510,9 +510,22 @@
                     <div class="welcome-text">
                         <p class="eyebrow">KCD &amp; RENDIMIENTOS</p>
                         <h1>Equipo KCD e Inversiones</h1>
-                        <p>Controlá tareas diarias, días de retiro (Martes P2 / Jueves P3) y vencimientos de fondos.</p>
+                        <p>Controlá tareas (Lunes a Sábado), feriados, retiros y vencimientos de fondos.</p>
+                    </div>
+
+                    <div class="finance-header-actions">
+                        <button type="button" id="kcd-maintenance-btn" class="secondary-button" title="Activar o desactivar modo mantenimiento">
+                            🔧 Mantenimiento: OFF
+                        </button>
+                        <button type="button" id="kcd-holidays-btn" class="secondary-button" title="Gestionar días feriados">
+                            📅 Feriados (0)
+                        </button>
                     </div>
                 </section>
+
+                <div id="kcd-nonworking-banner" class="sync-banner hidden">
+                    <div id="kcd-nonworking-text" class="sync-banner-text"></div>
+                </div>
 
                 <!-- KPIs KCD -->
                 <section class="stats-grid" aria-label="Resumen KCD e inversiones">
@@ -917,6 +930,34 @@
                     </button>
                     <p id="kcd-inv-error" class="error-message" role="alert"></p>
                 </form>
+            </div>
+        </div>
+
+        <!-- MODAL DE FERIADOS KCD -->
+        <div id="kcd-holidays-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="kcd-holidays-title">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 id="kcd-holidays-title">Feriados (sin tareas)</h2>
+                    <button id="close-kcd-holidays-modal" type="button" aria-label="Cerrar modal">✕</button>
+                </div>
+
+                <form id="kcd-holiday-form" class="holiday-form">
+                    <div class="form-row">
+                        <div class="field-group">
+                            <label for="kcd-holiday-date">Fecha</label>
+                            <input type="date" id="kcd-holiday-date" required>
+                        </div>
+                        <div class="field-group">
+                            <label for="kcd-holiday-reason">Motivo (opcional)</label>
+                            <input type="text" id="kcd-holiday-reason" placeholder="Ej. Año Nuevo">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn-primary" style="width:100%; margin-bottom: 16px;">
+                        + Agregar feriado
+                    </button>
+                </form>
+
+                <div id="kcd-holidays-list" class="holidays-list"></div>
             </div>
         </div>
 
