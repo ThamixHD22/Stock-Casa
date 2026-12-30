@@ -2268,6 +2268,10 @@ body.tv-mode #copy-kcd-sql-btn,
 body.tv-mode #install-app-btn,
 body.tv-mode #logout-button,
 body.tv-mode #user-badge,
+body.tv-mode #finance-prev-month,
+body.tv-mode #finance-next-month,
+body.tv-mode #finance-search,
+body.tv-mode #finance-frequency-filter,
 body.tv-mode .product-actions,
 body.tv-mode .finance-actions,
 body.tv-mode .kcd-card-actions,
@@ -2277,6 +2281,18 @@ body.tv-mode .toolbar,
 body.tv-mode .search-box,
 body.tv-mode .filter-selects {
     display: none !important;
+}
+
+/* Contenido 100% solo lectura en TV: no enfocable ni editable */
+body.tv-mode main.container {
+    pointer-events: none;
+}
+
+body.tv-mode #finance-month-input {
+    pointer-events: none;
+    border-color: transparent;
+    background: transparent;
+    font-weight: 700;
 }
 
 body.tv-mode .topbar {
