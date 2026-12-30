@@ -82,6 +82,7 @@ async function loadProducts() {
     }
 }
 
+```javascript
 // Dibujar productos
 function renderProducts() {
     const search = searchInput.value.toLowerCase();
@@ -119,15 +120,45 @@ function renderProducts() {
                 </div>
 
                 <div class="product-actions">
-                    <button data-action="minus" data-id="${product.id}">−</button>
-                    <button data-action="plus" data-id="${product.id}">+</button>
-                    <button data-action="edit" data-id="${product.id}">Editar</button>
-                    <button data-action="delete" data-id="${product.id}">Eliminar</button>
+
+                    <button
+                        type="button"
+                        data-action="minus"
+                        data-id="${product.id}"
+                        style="color:#e5bd72 !important; background:#332b1d !important; border:1px solid #e5bd72 !important;">
+                        −
+                    </button>
+
+                    <button
+                        type="button"
+                        data-action="plus"
+                        data-id="${product.id}"
+                        style="color:#75d69a !important; background:#1d3327 !important; border:1px solid #75d69a !important;">
+                        +
+                    </button>
+
+                    <button
+                        type="button"
+                        data-action="edit"
+                        data-id="${product.id}"
+                        style="color:#eeeeef !important; background:#242427 !important; border:1px solid #77777d !important;">
+                        Editar
+                    </button>
+
+                    <button
+                        type="button"
+                        data-action="delete"
+                        data-id="${product.id}"
+                        style="color:#ed8585 !important; background:#351f1f !important; border:1px solid #ed8585 !important;">
+                        Eliminar
+                    </button>
+
                 </div>
             </article>
         `;
     }).join('');
 }
+```
 
 // Evitar insertar HTML desde nombres de productos
 function escapeHTML(value) {
