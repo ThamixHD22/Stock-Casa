@@ -85,6 +85,26 @@ let activeSection = 'inicio';
 let toastTimer = null;
 
 // =====================================
+// MODO ANDROID TV (?tv=1, SOLO LECTURA)
+// =====================================
+
+const tvQueryParam = new URLSearchParams(window.location.search).get('tv');
+const isTvMode = tvQueryParam === '1' || (tvQueryParam !== '0' && navigator.userAgent.includes('StockCasaTV'));
+const TV_SECTIONS = ['inicio', 'finanzas', 'kcd'];
+let realtimeChannel = null;
+let tvRefreshTimer = null;
+
+const tvLiveBadge = document.getElementById('tv-live-badge');
+const tvLiveText = document.getElementById('tv-live-text');
+const tvRemoteHint = document.getElementById('tv-remote-hint');
+
+if (isTvMode) {
+    document.body.classList.add('tv-mode');
+    tvLiveBadge?.classList.remove('hidden');
+    tvRemoteHint?.classList.remove('hidden');
+}
+
+// =====================================
 // TEMA (OSCURO / CLARO)
 // =====================================
 
@@ -967,6 +987,31 @@ document.addEventListener('keydown', event => {
         closeKcdInvModal();
         closeKcdHolidaysModal();
         closeConfirmModal();
+        return;
+    }
+
+    if (!isTvMode) return;
+    if (!loginScreen.classList.contains('hidden')) return;
+
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+    if (event.key === 'ArrowRight' || event.key === 'MediaTrackNext') {
+        event.preventDefault();
+        const idx = TV_SECTIONS.indexOf(activeSection);
+        const nextSection = TV_SECTIONS[(idx + 1) % TV_SECTIONS.length];
+        switchSection(nextSection);
+    } else if (event.key === 'ArrowLeft' || event.key === 'MediaTrackPrevious') {
+        event.preventDefault();
+        const idx = TV_SECTIONS.indexOf(activeSection);
+        const prevSection = TV_SECTIONS[(idx - 1 + TV_SECTIONS.length) % TV_SECTIONS.length];
+        switchSection(prevSection);
+    } else if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        window.scrollBy({ top: 280, behavior: 'smooth' });
+    } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        window.scrollBy({ top: -280, behavior: 'smooth' });
     }
 });
 
@@ -1000,7 +1045,7 @@ if (financeMonthInput && !financeMonthInput.value) {
 }
 
 function checkFinanzasLock() {
-    const unlocked = sessionStorage.getItem('stockcasa-finanzas-auth') === 'true';
+    const unlocked = isTvMode || sessionStorage.getItem('stockcasa-finanzas-auth') === 'true';
     finanzasLock?.classList.toggle('hidden', unlocked);
     finanzasContent?.classList.toggle('hidden', !unlocked);
 
@@ -1525,6 +1570,72 @@ logoutButton.addEventListener('click', async () => {
 // CONTROLAR SESIÓN
 // =====================================
 
+function setTvLiveStatus(connected) {
+    if (!tvLiveBadge || !tvLiveText) return;
+    tvLiveBadge.classList.toggle('reconnecting', !connected);
+    tvLiveText.textContent = connected ? 'TV · EN VIVO' : 'TV · SINCRONIZANDO';
+}
+
+function setupRealtimeSync() {
+    if (realtimeChannel) return;
+
+    let productsDebounce = null;
+    let categoriesDebounce = null;
+    let financesDebounce = null;
+    let kcdDebounce = null;
+
+    const scheduleReload = (timerRef, fn) => {
+        clearTimeout(timerRef);
+        return setTimeout(() => {
+            fn().catch(err => console.warn('Error en sincronización Realtime:', err));
+        }, 250);
+    };
+
+    realtimeChannel = supabase
+        .channel('stockcasa-realtime-sync')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'productos' }, () => {
+            productsDebounce = scheduleReload(productsDebounce, loadProducts);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'categorias' }, () => {
+            categoriesDebounce = scheduleReload(categoriesDebounce, async () => {
+                await loadCategories();
+                await loadProducts();
+            });
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'finanzas' }, () => {
+            financesDebounce = scheduleReload(financesDebounce, loadFinances);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'kcd_miembros' }, () => {
+            kcdDebounce = scheduleReload(kcdDebounce, loadKcdData);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'kcd_inversiones' }, () => {
+            kcdDebounce = scheduleReload(kcdDebounce, loadKcdData);
+        })
+        .subscribe(status => {
+            setTvLiveStatus(status === 'SUBSCRIBED');
+        });
+
+    if (isTvMode && !tvRefreshTimer) {
+        tvRefreshTimer = setInterval(() => {
+            loadCategories().then(loadProducts).catch(() => {});
+            loadFinances().catch(() => {});
+            loadKcdData().catch(() => {});
+        }, 30000);
+    }
+}
+
+function teardownRealtimeSync() {
+    if (realtimeChannel) {
+        supabase.removeChannel(realtimeChannel);
+        realtimeChannel = null;
+    }
+    if (tvRefreshTimer) {
+        clearInterval(tvRefreshTimer);
+        tvRefreshTimer = null;
+    }
+    setTvLiveStatus(false);
+}
+
 supabase.auth.onAuthStateChange((event, session) => {
     showApp(!!session);
 
@@ -1537,11 +1648,17 @@ supabase.auth.onAuthStateChange((event, session) => {
             try {
                 await loadCategories();
                 await loadProducts();
+                if (isTvMode) {
+                    await Promise.allSettled([loadFinances(), loadKcdData()]);
+                }
+                setupRealtimeSync();
             } catch (error) {
                 console.error(error);
                 showToast('Error al iniciar StockCasa');
             }
         }, 0);
+    } else {
+        teardownRealtimeSync();
     }
 });
 
