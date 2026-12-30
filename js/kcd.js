@@ -241,6 +241,99 @@ export function getNextMidnightProjection(nivel, commissionDaily = 0) {
     };
 }
 
+export const MEMBER_ACCENTS = [
+    { hex: '#818cf8', bg: 'rgba(129, 140, 248, 0.06)', border: 'rgba(129, 140, 248, 0.28)' }, // Indigo
+    { hex: '#34d399', bg: 'rgba(52, 211, 153, 0.06)', border: 'rgba(52, 211, 153, 0.28)' },  // Emerald
+    { hex: '#fbbf24', bg: 'rgba(251, 191, 36, 0.06)', border: 'rgba(251, 191, 36, 0.28)' },  // Amber
+    { hex: '#f472b6', bg: 'rgba(244, 114, 182, 0.06)', border: 'rgba(244, 114, 182, 0.28)' }, // Pink
+    { hex: '#38bdf8', bg: 'rgba(56, 189, 248, 0.06)', border: 'rgba(56, 189, 248, 0.28)' },  // Sky
+    { hex: '#a78bfa', bg: 'rgba(167, 139, 250, 0.06)', border: 'rgba(167, 139, 250, 0.28)' }, // Violet
+    { hex: '#fb923c', bg: 'rgba(251, 146, 60, 0.06)', border: 'rgba(251, 146, 60, 0.28)' },  // Orange
+    { hex: '#2dd4bf', bg: 'rgba(45, 212, 191, 0.06)', border: 'rgba(45, 212, 191, 0.28)' }   // Teal
+];
+
+export function getMemberAccent(index) {
+    return MEMBER_ACCENTS[index % MEMBER_ACCENTS.length];
+}
+
+/**
+ * Calcula la proyección de retiro para un día específico (ej. 2=Martes para P2, 4=Jueves para P3),
+ * incluyendo saldo actual, días laborables hasta esa fecha e inversiones que vencen antes o ese día.
+ */
+export function getWithdrawalProjection(targetDow, targetNivel, members, investments) {
+    const now = new Date();
+    const todayDow = now.getDay();
+    const daysUntil = (targetDow - todayDow + 7) % 7;
+    const targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysUntil);
+
+    const ty = targetDate.getFullYear();
+    const tm = String(targetDate.getMonth() + 1).padStart(2, '0');
+    const td = String(targetDate.getDate()).padStart(2, '0');
+    const targetIso = `${ty}-${tm}-${td}`;
+    const todayIso = getTodayIso();
+
+    const workingDaysUntil = countWorkingDaysBetween(todayIso, targetIso);
+    const dateLabel = targetDate.toLocaleDateString('es-AR', {
+        weekday: 'long',
+        day: '2-digit',
+        month: '2-digit'
+    });
+
+    const filteredMembers = members.filter(m => m.nivel === targetNivel);
+    let totalTierGross = 0;
+    let totalTierNet = 0;
+    let totalProjectedBalance = 0;
+
+    const rows = filteredMembers.map(member => {
+        const comm = getMemberCommissionBreakdown(member, members).total;
+        const dailyIncome = getDailyIncome(member.nivel) + comm;
+        const futureDailyGain = workingDaysUntil * dailyIncome;
+        const currentBalance = Number(member.saldo_actual) || 0;
+
+        // Inversiones activas del miembro que vencen en o antes de targetIso
+        const maturingInvs = investments.filter(inv => {
+            if (inv.estado === 'cobrada') return false;
+            if ((inv.titular || '').trim().toLowerCase() !== member.nombre.trim().toLowerCase()) return false;
+            const calc = calculateInvestment(inv.monto, inv.plazo_dias, inv.rendimiento_diario, inv.fecha_inicio);
+            return calc.payoutDateStr && calc.payoutDateStr <= targetIso;
+        });
+
+        const maturingSum = maturingInvs.reduce((sum, inv) => {
+            const calc = calculateInvestment(inv.monto, inv.plazo_dias, inv.rendimiento_diario, inv.fecha_inicio);
+            return sum + calc.totalReturn;
+        }, 0);
+
+        const projectedBalance = currentBalance + futureDailyGain + maturingSum;
+        const tierInfo = getMaxWithdrawableTier(projectedBalance);
+
+        totalProjectedBalance += projectedBalance;
+        totalTierGross += tierInfo.tier;
+        totalTierNet += tierInfo.net;
+
+        return {
+            member,
+            currentBalance,
+            futureDailyGain,
+            maturingSum,
+            maturingCount: maturingInvs.length,
+            projectedBalance,
+            tier: tierInfo.tier,
+            net: tierInfo.net
+        };
+    });
+
+    return {
+        targetIso,
+        dateLabel,
+        daysUntil,
+        workingDaysUntil,
+        rows,
+        totalProjectedBalance,
+        totalTierGross,
+        totalTierNet
+    };
+}
+
 export function getTodayIso() {
     const now = new Date();
     const y = now.getFullYear();
