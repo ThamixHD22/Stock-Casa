@@ -39,9 +39,6 @@ import {
     getCurrentWeekHolidaysCount,
     countWorkingDaysBetween,
     getNextMidnightProjection,
-    KCD_WITHDRAW_TIERS,
-    getMaxWithdrawableTier,
-    getMemberCommissionBreakdown,
     WORKING_DAYS_PER_WEEK,
     isKcdUsingLocal,
     KCD_SQL
@@ -86,6 +83,26 @@ let kcdLoaded = false;
 let pendingDelete = null; // { type: 'product' | 'finance' | 'kcd-member' | 'kcd-inv', id: number }
 let activeSection = 'inicio';
 let toastTimer = null;
+
+// =====================================
+// MODO ANDROID TV (?tv=1, SOLO LECTURA)
+// =====================================
+
+const tvQueryParam = new URLSearchParams(window.location.search).get('tv');
+const isTvMode = tvQueryParam === '1' || (tvQueryParam !== '0' && navigator.userAgent.includes('StockCasaTV'));
+const TV_SECTIONS = ['inicio', 'finanzas', 'kcd'];
+let realtimeChannel = null;
+let tvRefreshTimer = null;
+
+const tvLiveBadge = document.getElementById('tv-live-badge');
+const tvLiveText = document.getElementById('tv-live-text');
+const tvRemoteHint = document.getElementById('tv-remote-hint');
+
+if (isTvMode) {
+    document.body.classList.add('tv-mode');
+    tvLiveBadge?.classList.remove('hidden');
+    tvRemoteHint?.classList.remove('hidden');
+}
 
 // =====================================
 // TEMA (OSCURO / CLARO)
@@ -687,6 +704,7 @@ if (statShoppingCard) {
 // =====================================
 
 function openProductModal(product = null) {
+    if (isTvMode) return;
     productForm.reset();
 
     document.getElementById('modal-title').textContent =
@@ -713,6 +731,7 @@ function closeProductModal() {
 }
 
 function openConfirmModal(type, item) {
+    if (isTvMode) return;
     pendingDelete = { type, id: item.id };
     let label = `"${item.nombre}" del inventario`;
     if (type === 'finance') label = `el pago "${item.nombre}"`;
@@ -969,8 +988,47 @@ document.addEventListener('keydown', event => {
         closeKcdMemberModal();
         closeKcdInvModal();
         closeKcdHolidaysModal();
-        closeKcdWithdrawModal();
         closeConfirmModal();
+        return;
+    }
+
+    if (!isTvMode) return;
+    if (!loginScreen.classList.contains('hidden')) return;
+
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+    const onThemeToggle = document.activeElement === themeToggle;
+
+    if (event.key === 'ArrowRight' || event.key === 'MediaTrackNext') {
+        event.preventDefault();
+        if (onThemeToggle) themeToggle?.blur();
+        const idx = TV_SECTIONS.indexOf(activeSection);
+        const nextSection = TV_SECTIONS[(idx + 1) % TV_SECTIONS.length];
+        switchSection(nextSection);
+    } else if (event.key === 'ArrowLeft' || event.key === 'MediaTrackPrevious') {
+        event.preventDefault();
+        if (onThemeToggle) themeToggle?.blur();
+        const idx = TV_SECTIONS.indexOf(activeSection);
+        const prevSection = TV_SECTIONS[(idx - 1 + TV_SECTIONS.length) % TV_SECTIONS.length];
+        switchSection(prevSection);
+    } else if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        if (onThemeToggle) {
+            themeToggle?.blur();
+            return;
+        }
+        window.scrollBy({ top: 240, behavior: 'smooth' });
+    } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (window.scrollY <= 5 && themeToggle) {
+            themeToggle.focus();
+            return;
+        }
+        window.scrollBy({ top: -240, behavior: 'smooth' });
+    } else if ((event.key === 'Enter' || event.key === 'NumpadEnter') && onThemeToggle) {
+        event.preventDefault();
+        themeToggle?.click();
     }
 });
 
@@ -1004,7 +1062,7 @@ if (financeMonthInput && !financeMonthInput.value) {
 }
 
 function checkFinanzasLock() {
-    const unlocked = sessionStorage.getItem('stockcasa-finanzas-auth') === 'true';
+    const unlocked = isTvMode || sessionStorage.getItem('stockcasa-finanzas-auth') === 'true';
     finanzasLock?.classList.toggle('hidden', unlocked);
     finanzasContent?.classList.toggle('hidden', !unlocked);
 
@@ -1283,6 +1341,7 @@ function renderFinanceChart() {
 }
 
 function openFinanceModal(item = null) {
+    if (isTvMode) return;
     financeForm.reset();
 
     const selectedMonth = financeMonthInput?.value || getCurrentYearMonth();
@@ -1529,6 +1588,72 @@ logoutButton.addEventListener('click', async () => {
 // CONTROLAR SESIÓN
 // =====================================
 
+function setTvLiveStatus(connected) {
+    if (!tvLiveBadge || !tvLiveText) return;
+    tvLiveBadge.classList.toggle('reconnecting', !connected);
+    tvLiveText.textContent = connected ? 'TV · EN VIVO' : 'TV · SINCRONIZANDO';
+}
+
+function setupRealtimeSync() {
+    if (realtimeChannel) return;
+
+    let productsDebounce = null;
+    let categoriesDebounce = null;
+    let financesDebounce = null;
+    let kcdDebounce = null;
+
+    const scheduleReload = (timerRef, fn) => {
+        clearTimeout(timerRef);
+        return setTimeout(() => {
+            fn().catch(err => console.warn('Error en sincronización Realtime:', err));
+        }, 250);
+    };
+
+    realtimeChannel = supabase
+        .channel('stockcasa-realtime-sync')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'productos' }, () => {
+            productsDebounce = scheduleReload(productsDebounce, loadProducts);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'categorias' }, () => {
+            categoriesDebounce = scheduleReload(categoriesDebounce, async () => {
+                await loadCategories();
+                await loadProducts();
+            });
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'finanzas' }, () => {
+            financesDebounce = scheduleReload(financesDebounce, loadFinances);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'kcd_miembros' }, () => {
+            kcdDebounce = scheduleReload(kcdDebounce, loadKcdData);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'kcd_inversiones' }, () => {
+            kcdDebounce = scheduleReload(kcdDebounce, loadKcdData);
+        })
+        .subscribe(status => {
+            setTvLiveStatus(status === 'SUBSCRIBED');
+        });
+
+    if (isTvMode && !tvRefreshTimer) {
+        tvRefreshTimer = setInterval(() => {
+            loadCategories().then(loadProducts).catch(() => {});
+            loadFinances().catch(() => {});
+            loadKcdData().catch(() => {});
+        }, 30000);
+    }
+}
+
+function teardownRealtimeSync() {
+    if (realtimeChannel) {
+        supabase.removeChannel(realtimeChannel);
+        realtimeChannel = null;
+    }
+    if (tvRefreshTimer) {
+        clearInterval(tvRefreshTimer);
+        tvRefreshTimer = null;
+    }
+    setTvLiveStatus(false);
+}
+
 supabase.auth.onAuthStateChange((event, session) => {
     showApp(!!session);
 
@@ -1541,11 +1666,17 @@ supabase.auth.onAuthStateChange((event, session) => {
             try {
                 await loadCategories();
                 await loadProducts();
+                if (isTvMode) {
+                    await Promise.allSettled([loadFinances(), loadKcdData()]);
+                }
+                setupRealtimeSync();
             } catch (error) {
                 console.error(error);
                 showToast('Error al iniciar StockCasa');
             }
         }, 0);
+    } else {
+        teardownRealtimeSync();
     }
 });
 
@@ -1601,42 +1732,13 @@ async function loadKcdData() {
             getKcdInvestments()
         ]);
 
+        // Aplicar acreditación automática al pasar las 00:00 por cada día laboral transcurrido
         const todayIso = getTodayIso();
-
-        // 1) Impactar automáticamente inversiones cuyo vencimiento (plazo + 1 día) ya llegó
-        for (const inv of investments) {
-            if (inv.estado !== 'cobrada') {
-                const calc = calculateInvestment(inv.monto, inv.plazo_dias, inv.rendimiento_diario, inv.fecha_inicio);
-                if (calc.payoutDateStr && calc.payoutDateStr <= todayIso) {
-                    inv.estado = 'cobrada';
-                    try {
-                        await updateKcdInvestment(inv.id, { estado: 'cobrada' });
-                    } catch { /* ignore */ }
-
-                    if (inv.titular) {
-                        const owner = members.find(m => m.nombre.trim().toLowerCase() === inv.titular.trim().toLowerCase());
-                        if (owner) {
-                            owner.saldo_actual = (Number(owner.saldo_actual) || 0) + calc.totalReturn;
-                            owner.saldo_fecha = todayIso;
-                            try {
-                                await updateKcdMember(owner.id, {
-                                    saldo_actual: owner.saldo_actual,
-                                    saldo_fecha: todayIso
-                                });
-                            } catch { /* ignore */ }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2) Aplicar acreditación automática al pasar las 00:00 por cada día laboral transcurrido (tareas + comisiones A/B/C)
         for (const m of members) {
             const lastDate = m.saldo_fecha || todayIso;
             if (lastDate < todayIso) {
                 const daysPassed = countWorkingDaysBetween(lastDate, todayIso);
-                const comm = getMemberCommissionBreakdown(m, members).total;
-                const added = daysPassed * (getDailyIncome(m.nivel) + comm);
+                const added = daysPassed * getDailyIncome(m.nivel);
                 const newBalance = (Number(m.saldo_actual) || 0) + added;
                 m.saldo_actual = newBalance;
                 m.saldo_fecha = todayIso;
@@ -1645,7 +1747,9 @@ async function loadKcdData() {
                         saldo_actual: newBalance,
                         saldo_fecha: todayIso
                     });
-                } catch { /* ignore */ }
+                } catch {
+                    // Si la columna saldo_actual/saldo_fecha aún no existe en Supabase, igual se refleja en memoria
+                }
             } else if (!m.saldo_fecha) {
                 m.saldo_fecha = todayIso;
             }
@@ -1692,10 +1796,7 @@ function renderKcdSummary() {
         }
     }
 
-    const baseDailyTotal = kcdMembers.reduce((sum, m) => {
-        const comm = getMemberCommissionBreakdown(m, kcdMembers).total;
-        return sum + getDailyIncome(m.nivel) + comm;
-    }, 0);
+    const baseDailyTotal = kcdMembers.reduce((sum, m) => sum + getDailyIncome(m.nivel), 0);
     const todayTotal = workStatus.isWorkingDay ? baseDailyTotal : 0;
     const todayNet = getNetAfterFee(todayTotal);
     const baseNet = getNetAfterFee(baseDailyTotal);
@@ -1875,29 +1976,20 @@ function renderKcdMembers() {
 
     kcdMembersList.innerHTML = kcdMembers.map(member => {
         const info = getLevelInfo(member.nivel);
-        const comm = getMemberCommissionBreakdown(member, kcdMembers);
-        const baseDaily = getDailyIncome(member.nivel);
-        const totalDaily = baseDaily + comm.total;
-        const dailyNet = getNetAfterFee(totalDaily);
-        const weekly = totalDaily * effectiveWeekDays;
+        const daily = getDailyIncome(member.nivel);
+        const dailyNet = getNetAfterFee(daily);
+        const weekly = daily * effectiveWeekDays;
         const weeklyNet = getNetAfterFee(weekly);
         const withdraw = getNextWithdrawInfo(member.nivel);
-        const midnight = getNextMidnightProjection(member.nivel, comm.total);
+        const midnight = getNextMidnightProjection(member.nivel);
 
-        // Saldo real en cuenta (NO incluye inversiones activas hasta que impacten)
-        const accountBalance = Number(member.saldo_actual) || 0;
-        const accountNet = getNetAfterFee(accountBalance);
-        const tierInfo = getMaxWithdrawableTier(accountBalance);
-
+        const baseBalance = Number(member.saldo_actual) || 0;
         const memberActiveInvs = kcdInvestments.filter(
             inv => inv.estado !== 'cobrada' && (inv.titular || '').trim().toLowerCase() === member.nombre.trim().toLowerCase()
         );
         const investedInAccount = memberActiveInvs.reduce((sum, inv) => sum + (Number(inv.monto) || 0), 0);
-
-        const commParts = [];
-        if (comm.countA > 0) commParts.push(`A:${comm.countA}`);
-        if (comm.countB > 0) commParts.push(`B:${comm.countB}`);
-        if (comm.countC > 0) commParts.push(`C:${comm.countC}`);
+        const totalAccountBalance = baseBalance + investedInAccount;
+        const totalAccountNet = getNetAfterFee(totalAccountBalance);
 
         const notesHTML = member.notas
             ? `<p class="product-notes">📝 ${escapeHTML(member.notas)}</p>`
@@ -1915,14 +2007,16 @@ function renderKcdMembers() {
                         <span class="withdraw-badge ${withdraw.isToday ? 'is-today' : ''}">
                             ${withdraw.isToday ? '🟢' : '📅'} ${escapeHTML(withdraw.badgeText)}
                         </span>
-                        ${investedInAccount > 0 ? `<span class="freq-badge">📈 En inversión: ${formatCurrency(investedInAccount)}</span>` : ''}
                     </div>
 
-                    <div class="inv-payout-box ${accountBalance > 0 ? 'ready' : ''}">
+                    <div class="inv-payout-box ${totalAccountBalance > 0 ? 'ready' : ''}">
                         <div>
-                            <span class="inv-payout-label">Saldo en cuenta</span>
-                            <span class="inv-payout-value">${formatCurrency(accountBalance)}</span>
-                            <span class="net-sub">Neto -10%: ${formatCurrency(accountNet)}</span>
+                            <span class="inv-payout-label">Saldo en cuenta${investedInAccount > 0 ? ' (incl. inversión)' : ''}</span>
+                            <span class="inv-payout-value">${formatCurrency(totalAccountBalance)}</span>
+                            <span class="net-sub">
+                                Neto -10%: ${formatCurrency(totalAccountNet)}
+                                ${investedInAccount > 0 ? ` · Inv: ${formatCurrency(investedInAccount)}` : ''}
+                            </span>
                         </div>
                         <div class="inv-payout-date">
                             <strong>${midnight.isTomorrowWorking ? `+ ${formatCurrency(midnight.amount)}` : '$ 0'}</strong>
@@ -1930,19 +2024,10 @@ function renderKcdMembers() {
                         </div>
                     </div>
 
-                    <div class="tier-status-line">
-                        ${tierInfo.tier > 0
-                            ? `💵 Retiro máx: <strong>${formatCurrency(tierInfo.tier)}</strong> (${formatCurrency(tierInfo.net)} neto)`
-                            : `⏳ Mínimo retiro: <strong>$ 3.100</strong>`}
-                        ${tierInfo.nextTier
-                            ? ` · Faltan ${formatCurrency(tierInfo.missingForNext)} p/ ${formatCurrency(tierInfo.nextTier)}`
-                            : ''}
-                    </div>
-
                     <div class="kcd-member-stats">
                         <div class="kcd-mini-box">
-                            <span>${workStatus.isWorkingDay ? `Hoy (${info.tasksPerDay}×$${info.perTask}${comm.total > 0 ? ` + com.` : ''})` : 'Hoy (Sin tareas)'}</span>
-                            <strong>${formatCurrency(workStatus.isWorkingDay ? totalDaily : 0)}</strong>
+                            <span>${workStatus.isWorkingDay ? `Hoy (${info.tasksPerDay} × $${info.perTask})` : 'Hoy (Sin tareas)'}</span>
+                            <strong>${formatCurrency(workStatus.isWorkingDay ? daily : 0)}</strong>
                             <small class="net-sub">Neto -10%: ${formatCurrency(workStatus.isWorkingDay ? dailyNet : 0)}</small>
                         </div>
                         <div class="kcd-mini-box">
@@ -1952,17 +2037,12 @@ function renderKcdMembers() {
                         </div>
                     </div>
 
-                    ${comm.total > 0 ? `<div class="tier-status-line">🤝 Comisiones 5%-2%-1% (${commParts.join(' · ')}${comm.extra > 0 ? ` + extra` : ''}): <strong>+ ${formatCurrency(comm.total)}/día</strong></div>` : ''}
-
                     ${notesHTML}
                 </div>
 
-                <div class="kcd-card-actions three-cols">
-                    <button type="button" class="toggle-paid-btn mark-paid" data-member-action="withdraw" data-id="${member.id}" ${tierInfo.tier === 0 ? 'disabled' : ''}>
-                        💸 Retirar
-                    </button>
+                <div class="kcd-card-actions">
                     <button type="button" data-action-edit data-member-action="edit" data-id="${member.id}">
-                        Editar
+                        Editar / Saldo
                     </button>
                     <button type="button" data-action-delete data-member-action="delete" data-id="${member.id}">
                         Eliminar
@@ -1986,26 +2066,15 @@ kcdInvPills?.addEventListener('click', event => {
 // =====================================
 
 function openKcdMemberModal(member = null) {
+    if (isTvMode) return;
     kcdMemberForm.reset();
     document.getElementById('kcd-member-modal-title').textContent =
         member ? 'Editar miembro KCD' : 'Agregar miembro KCD';
-
-    const refSelect = document.getElementById('kcd-member-referrer');
-    if (refSelect) {
-        const currentName = (member?.nombre || '').trim().toLowerCase();
-        refSelect.innerHTML = `<option value="">Nadie (cuenta raíz)</option>` +
-            kcdMembers
-                .filter(m => m.nombre.trim().toLowerCase() !== currentName)
-                .map(m => `<option value="${escapeHTML(m.nombre)}">${escapeHTML(m.nombre)} (${escapeHTML(m.nivel)})</option>`)
-                .join('');
-    }
 
     document.getElementById('kcd-member-id').value = member?.id || '';
     document.getElementById('kcd-member-name').value = member?.nombre || '';
     document.getElementById('kcd-member-level').value = member?.nivel || 'P3';
     document.getElementById('kcd-member-balance').value = member?.saldo_actual ?? 0;
-    document.getElementById('kcd-member-referrer').value = member?.referido_por || '';
-    document.getElementById('kcd-member-extra-comm').value = member?.comision_extra ?? 0;
     document.getElementById('kcd-member-notes').value = member?.notas || '';
 
     showError(document.getElementById('kcd-member-error'), '');
@@ -2032,8 +2101,6 @@ kcdMemberForm?.addEventListener('submit', async event => {
         nivel: document.getElementById('kcd-member-level').value,
         saldo_actual: Number(document.getElementById('kcd-member-balance').value) || 0,
         saldo_fecha: getTodayIso(),
-        referido_por: document.getElementById('kcd-member-referrer').value,
-        comision_extra: Number(document.getElementById('kcd-member-extra-comm').value) || 0,
         notas: document.getElementById('kcd-member-notes').value.trim()
     };
 
@@ -2066,8 +2133,6 @@ kcdMembersList?.addEventListener('click', event => {
 
     if (btn.dataset.memberAction === 'edit') {
         openKcdMemberModal(member);
-    } else if (btn.dataset.memberAction === 'withdraw') {
-        openKcdWithdrawModal(member);
     } else if (btn.dataset.memberAction === 'delete') {
         openConfirmModal('kcd-member', member);
     }
@@ -2096,6 +2161,7 @@ function updateInvPreview() {
 }
 
 function openKcdInvModal(inv = null) {
+    if (isTvMode) return;
     kcdInvForm.reset();
     const today = new Date();
     const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -2370,85 +2436,4 @@ window.addEventListener('appinstalled', () => {
     installAppBtn?.classList.add('hidden');
     deferredInstallPrompt = null;
     showToast('¡StockCasa instalada correctamente!');
-});
-
-
-// =====================================
-// MODAL DE RETIRO KCD (ESCALONES FIJOS)
-// =====================================
-
-const kcdWithdrawModal = document.getElementById('kcd-withdraw-modal');
-const kcdWithdrawForm = document.getElementById('kcd-withdraw-form');
-const kcdWithdrawTierSelect = document.getElementById('kcd-withdraw-tier');
-
-function updateWithdrawPreview() {
-    const preview = document.getElementById('kcd-withdraw-preview');
-    const id = Number(document.getElementById('kcd-withdraw-member-id').value);
-    const member = kcdMembers.find(m => Number(m.id) === id);
-    if (!preview || !member) return;
-
-    const amount = Number(kcdWithdrawTierSelect.value) || 0;
-    const net = getNetAfterFee(amount);
-    const remaining = Math.max(0, (Number(member.saldo_actual) || 0) - amount);
-
-    preview.innerHTML = `
-        <div>💸 Retirás: <strong>${formatCurrency(amount)}</strong></div>
-        <div>✅ Recibís en mano (-10%): <strong>${formatCurrency(net)}</strong></div>
-        <div>💼 Saldo restante en cuenta: <strong>${formatCurrency(remaining)}</strong></div>
-    `;
-}
-
-function openKcdWithdrawModal(member) {
-    const balance = Number(member.saldo_actual) || 0;
-    const availableTiers = KCD_WITHDRAW_TIERS.filter(t => t <= balance);
-
-    if (availableTiers.length === 0) {
-        showToast('Saldo insuficiente (mínimo $ 3.100)');
-        return;
-    }
-
-    document.getElementById('kcd-withdraw-member-id').value = member.id;
-    document.getElementById('kcd-withdraw-info').textContent =
-        `Cuenta: ${member.nombre} (${member.nivel}) · Saldo disponible: ${formatCurrency(balance)}`;
-
-    kcdWithdrawTierSelect.innerHTML = availableTiers
-        .slice()
-        .reverse()
-        .map(t => `<option value="${t}">${formatCurrency(t)} (recibís ${formatCurrency(getNetAfterFee(t))} neto)</option>`)
-        .join('');
-
-    updateWithdrawPreview();
-    kcdWithdrawModal?.classList.remove('hidden');
-}
-
-function closeKcdWithdrawModal() {
-    kcdWithdrawModal?.classList.add('hidden');
-}
-
-kcdWithdrawTierSelect?.addEventListener('change', updateWithdrawPreview);
-document.getElementById('close-kcd-withdraw-modal')?.addEventListener('click', closeKcdWithdrawModal);
-kcdWithdrawModal?.addEventListener('click', event => {
-    if (event.target === kcdWithdrawModal) closeKcdWithdrawModal();
-});
-
-kcdWithdrawForm?.addEventListener('submit', async event => {
-    event.preventDefault();
-    const id = Number(document.getElementById('kcd-withdraw-member-id').value);
-    const member = kcdMembers.find(m => Number(m.id) === id);
-    const amount = Number(kcdWithdrawTierSelect.value) || 0;
-    if (!member || amount <= 0) return;
-
-    const newBalance = Math.max(0, (Number(member.saldo_actual) || 0) - amount);
-    try {
-        await updateKcdMember(id, {
-            saldo_actual: newBalance,
-            saldo_fecha: getTodayIso()
-        });
-        closeKcdWithdrawModal();
-        showToast(`Retiro registrado: ${formatCurrency(getNetAfterFee(amount))} neto (-10%)`);
-        await loadKcdData();
-    } catch (error) {
-        console.error(error);
-        showToast('No se pudo registrar el retiro');
-    }
 });
