@@ -20,7 +20,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="css/styles.css?v=15">
+    <link rel="stylesheet" href="css/styles.css?v=16">
 </head>
 
 <body>
@@ -407,7 +407,7 @@
                     </section>
 
                     <!-- KPIs DE FINANZAS -->
-                    <section class="stats-grid" aria-label="Resumen financiero del mes">
+                    <section class="stats-grid five-cols" aria-label="Resumen financiero del mes">
                         <article class="stat-card">
                             <div class="stat-header">
                                 <span class="stat-label">Total del mes</span>
@@ -435,13 +435,22 @@
                             <p id="fin-pending-count">0 por pagar</p>
                         </article>
 
+                        <article class="stat-card warning">
+                            <div class="stat-header">
+                                <span class="stat-label">Urgentes</span>
+                                <span class="stat-icon warn">🔥</span>
+                            </div>
+                            <h2 id="fin-urgent-count">0</h2>
+                            <p>Vencen en 0–5 días</p>
+                        </article>
+
                         <article class="stat-card danger">
                             <div class="stat-header">
-                                <span class="stat-label">Urgentes / Vencidos</span>
+                                <span class="stat-label">Vencidos</span>
                                 <span class="stat-icon low">!</span>
                             </div>
-                            <h2 id="fin-due-count">0</h2>
-                            <p>Vencen pronto o vencidos</p>
+                            <h2 id="fin-overdue-count">0</h2>
+                            <p>Fecha ya pasada</p>
                         </article>
                     </section>
 
@@ -492,6 +501,7 @@
                         <button type="button" class="pill-btn active" data-fin-status="">Todos</button>
                         <button type="button" class="pill-btn pill-alert" data-fin-status="pendiente">⏳ Pendientes</button>
                         <button type="button" class="pill-btn" data-fin-status="pagado">✓ Pagados</button>
+                        <button type="button" class="pill-btn pill-alert" data-fin-status="urgente">🔥 Urgentes</button>
                         <button type="button" class="pill-btn pill-alert" data-fin-status="vencido">⚠️ Vencidos</button>
                     </div>
 
@@ -1061,7 +1071,7 @@
 
     </div>
 
-    <script type="module" src="js/app.js?v=15"></script></script></script></script>
+    <script type="module" src="js/app.js?v=16"></script></script></script></script></script>
 
 </body>
 </html>
