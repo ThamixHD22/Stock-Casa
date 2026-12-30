@@ -18,6 +18,23 @@ import {
     FINANZAS_SQL
 } from './finances.js';
 
+import {
+    getKcdMembers,
+    addKcdMember,
+    updateKcdMember,
+    deleteKcdMember,
+    getKcdInvestments,
+    addKcdInvestment,
+    updateKcdInvestment,
+    deleteKcdInvestment,
+    getLevelInfo,
+    getDailyIncome,
+    getNextWithdrawInfo,
+    calculateInvestment,
+    isKcdUsingLocal,
+    KCD_SQL
+} from './kcd.js';
+
 // =====================================
 // ELEMENTOS PRINCIPALES
 // =====================================
@@ -51,7 +68,10 @@ const viewToggle = document.getElementById('view-toggle');
 let products = [];
 let categories = [];
 let finances = [];
-let pendingDelete = null; // { type: 'product' | 'finance', id: number }
+let kcdMembers = [];
+let kcdInvestments = [];
+let kcdLoaded = false;
+let pendingDelete = null; // { type: 'product' | 'finance' | 'kcd-member' | 'kcd-inv', id: number }
 let activeSection = 'inicio';
 let toastTimer = null;
 
@@ -682,9 +702,10 @@ function closeProductModal() {
 
 function openConfirmModal(type, item) {
     pendingDelete = { type, id: item.id };
-    const label = type === 'finance'
-        ? `el pago "${item.nombre}"`
-        : `"${item.nombre}" del inventario`;
+    let label = `"${item.nombre}" del inventario`;
+    if (type === 'finance') label = `el pago "${item.nombre}"`;
+    if (type === 'kcd-member') label = `a "${item.nombre}" del equipo KCD`;
+    if (type === 'kcd-inv') label = `la inversión "${item.nombre}"`;
     confirmMessage.textContent = `¿Estás seguro de que querés eliminar ${label}?`;
     confirmModal.classList.remove('hidden');
 }
@@ -713,6 +734,16 @@ if (confirmAccept) {
                 closeConfirmModal();
                 showToast('Pago eliminado');
                 await loadFinances();
+            } else if (pendingDelete.type === 'kcd-member') {
+                await deleteKcdMember(pendingDelete.id);
+                closeConfirmModal();
+                showToast('Miembro eliminado');
+                await loadKcdData();
+            } else if (pendingDelete.type === 'kcd-inv') {
+                await deleteKcdInvestment(pendingDelete.id);
+                closeConfirmModal();
+                showToast('Inversión eliminada');
+                await loadKcdData();
             } else {
                 await deleteProduct(pendingDelete.id);
                 closeConfirmModal();
@@ -835,23 +866,27 @@ document.getElementById('mobile-add-btn')?.addEventListener('click', () => {
         } else {
             showToast('Primero desbloqueá Finanzas');
         }
+    } else if (activeSection === 'kcd') {
+        openKcdInvModal();
     } else {
         openProductModal();
     }
 });
 
 // =====================================
-// NAVEGACIÓN ENTRE INICIO Y FINANZAS
+// NAVEGACIÓN ENTRE INICIO, FINANZAS Y KCD
 // =====================================
 
 const viewInicio = document.getElementById('view-inicio');
 const viewFinanzas = document.getElementById('view-finanzas');
+const viewKcd = document.getElementById('view-kcd');
 
 function switchSection(section) {
     activeSection = section;
 
     viewInicio?.classList.toggle('hidden', section !== 'inicio');
     viewFinanzas?.classList.toggle('hidden', section !== 'finanzas');
+    viewKcd?.classList.toggle('hidden', section !== 'kcd');
 
     document.querySelectorAll('.nav-tab').forEach(tab => {
         tab.classList.toggle('active', tab.dataset.section === section);
@@ -863,6 +898,9 @@ function switchSection(section) {
 
     if (section === 'finanzas') {
         checkFinanzasLock();
+    }
+    if (section === 'kcd' && !kcdLoaded) {
+        loadKcdData();
     }
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -916,6 +954,8 @@ document.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
         closeProductModal();
         closeFinanceModal();
+        closeKcdMemberModal();
+        closeKcdInvModal();
         closeConfirmModal();
     }
 });
@@ -1514,3 +1554,479 @@ async function initializeApp() {
 }
 
 initializeApp();
+
+
+// =====================================
+// MÓDULO KCD & INVERSIONES
+// =====================================
+
+const kcdMembersList = document.getElementById('kcd-members-list');
+const kcdInvestmentsList = document.getElementById('kcd-investments-list');
+const kcdInvPills = document.getElementById('kcd-inv-pills');
+
+const kcdMemberModal = document.getElementById('kcd-member-modal');
+const kcdMemberForm = document.getElementById('kcd-member-form');
+const kcdInvModal = document.getElementById('kcd-inv-modal');
+const kcdInvForm = document.getElementById('kcd-inv-form');
+
+let kcdInvFilter = 'activa';
+
+document.getElementById('copy-kcd-sql-btn')?.addEventListener('click', async () => {
+    try {
+        await navigator.clipboard.writeText(KCD_SQL);
+        showToast('SQL de KCD copiado. Pegalo en Supabase > SQL Editor');
+    } catch {
+        showToast('No se pudo copiar automáticamente');
+    }
+});
+
+async function loadKcdData() {
+    try {
+        const [members, investments] = await Promise.all([
+            getKcdMembers(),
+            getKcdInvestments()
+        ]);
+        kcdMembers = members;
+        kcdInvestments = investments;
+        kcdLoaded = true;
+
+        document.getElementById('kcd-sync-banner')?.classList.toggle('hidden', !isKcdUsingLocal());
+
+        renderKcdSummary();
+        renderKcdInvestments();
+        renderKcdMembers();
+    } catch (error) {
+        console.error(error);
+        showToast('Error al cargar KCD e inversiones');
+    }
+}
+
+function renderKcdSummary() {
+    const dailyTotal = kcdMembers.reduce((sum, m) => sum + getDailyIncome(m.nivel), 0);
+    document.getElementById('kcd-daily-total').textContent = formatCurrency(dailyTotal);
+    document.getElementById('kcd-members-count').textContent =
+        kcdMembers.length === 1 ? '1 miembro activo' : `${kcdMembers.length} miembros activos`;
+
+    const activeInvs = kcdInvestments.filter(i => i.estado !== 'cobrada');
+    let capitalSum = 0;
+    let returnSum = 0;
+    let profitSum = 0;
+    let earliest = null;
+
+    activeInvs.forEach(inv => {
+        const calc = calculateInvestment(inv.monto, inv.plazo_dias, inv.rendimiento_diario, inv.fecha_inicio);
+        capitalSum += calc.capital;
+        returnSum += calc.totalReturn;
+        profitSum += calc.totalGain;
+
+        if (!earliest || calc.daysRemaining < earliest.daysRemaining) {
+            earliest = { nombre: inv.nombre, ...calc };
+        }
+    });
+
+    document.getElementById('kcd-invested-total').textContent = formatCurrency(capitalSum);
+    document.getElementById('kcd-active-inv-count').textContent =
+        activeInvs.length === 1 ? '1 fondo activo' : `${activeInvs.length} fondos activos`;
+
+    document.getElementById('kcd-return-total').textContent = formatCurrency(returnSum);
+    document.getElementById('kcd-profit-total').textContent = `+ ${formatCurrency(profitSum)} ganancia`;
+
+    if (earliest) {
+        document.getElementById('kcd-next-payout').textContent = earliest.payoutDateFormatted;
+        const when = earliest.daysRemaining <= 0
+            ? '¡Lista para cobrar!'
+            : (earliest.daysRemaining === 1 ? 'Falta 1 día' : `Faltan ${earliest.daysRemaining} días`);
+        document.getElementById('kcd-next-payout-name').textContent = `${earliest.nombre} · ${when}`;
+    } else {
+        document.getElementById('kcd-next-payout').textContent = '—';
+        document.getElementById('kcd-next-payout-name').textContent = 'Sin fondos activos';
+    }
+}
+
+function renderKcdInvestments() {
+    if (!kcdInvestmentsList) return;
+
+    const filtered = kcdInvestments.filter(inv => {
+        if (!kcdInvFilter) return true;
+        return inv.estado === kcdInvFilter;
+    });
+
+    if (filtered.length === 0) {
+        kcdInvestmentsList.innerHTML = `
+            <p class="empty-state">
+                No hay inversiones ${kcdInvFilter === 'activa' ? 'activas' : (kcdInvFilter === 'cobrada' ? 'cobradas' : 'registradas')}. Tocá "+ Nueva inversión" para cargar una.
+            </p>
+        `;
+        return;
+    }
+
+    kcdInvestmentsList.innerHTML = filtered.map(inv => {
+        const isCollected = inv.estado === 'cobrada';
+        const calc = calculateInvestment(inv.monto, inv.plazo_dias, inv.rendimiento_diario, inv.fecha_inicio);
+
+        let statusBadgeClass = 'status-low';
+        let statusLabel = 'ACTIVA';
+        if (isCollected) {
+            statusBadgeClass = 'status-ok';
+            statusLabel = 'COBRADA';
+        } else if (calc.isReady) {
+            statusBadgeClass = 'status-ok';
+            statusLabel = 'LISTA P/ COBRAR';
+        }
+
+        const daysLabel = isCollected
+            ? 'Finalizada'
+            : (calc.daysRemaining <= 0
+                ? '¡Ya se puede cobrar!'
+                : (calc.daysRemaining === 1 ? 'Falta 1 día' : `Faltan ${calc.daysRemaining} días`));
+
+        const titularHTML = inv.titular
+            ? `<span class="freq-badge">👤 ${escapeHTML(inv.titular)}</span>`
+            : '';
+
+        const notesHTML = inv.notas
+            ? `<p class="product-notes">📝 ${escapeHTML(inv.notas)}</p>`
+            : '';
+
+        return `
+            <article class="finance-card ${isCollected ? 'is-paid' : ''}">
+                <div>
+                    <div class="finance-card-top">
+                        <h3>${escapeHTML(inv.nombre)}</h3>
+                        <span class="product-status ${statusBadgeClass}">${statusLabel}</span>
+                    </div>
+
+                    <div class="finance-meta-row">
+                        ${titularHTML}
+                        <span class="freq-badge">${calc.plazo} días · ${calc.rate}%/día</span>
+                    </div>
+
+                    <div class="kcd-member-stats">
+                        <div class="kcd-mini-box">
+                            <span>Invertido</span>
+                            <strong>${formatCurrency(calc.capital)}</strong>
+                        </div>
+                        <div class="kcd-mini-box">
+                            <span>Ganancia (${calc.plazo}d)</span>
+                            <strong style="color: var(--success);">+ ${formatCurrency(calc.totalGain)}</strong>
+                        </div>
+                    </div>
+
+                    <div class="inv-payout-box ${!isCollected && calc.isReady ? 'ready' : ''}">
+                        <div>
+                            <span class="inv-payout-label">Total a cobrar</span>
+                            <span class="inv-payout-value">${formatCurrency(calc.totalReturn)}</span>
+                        </div>
+                        <div class="inv-payout-date">
+                            <strong>${calc.payoutDateFormatted}</strong>
+                            <span>${daysLabel}</span>
+                        </div>
+                    </div>
+
+                    <div class="stock-bar" aria-hidden="true">
+                        <div class="stock-bar-fill ${isCollected || calc.isReady ? 'ok' : 'low'}" style="width: ${isCollected ? 100 : calc.progressPct}%"></div>
+                    </div>
+
+                    ${notesHTML}
+                </div>
+
+                <div class="finance-actions">
+                    <button
+                        type="button"
+                        class="toggle-paid-btn ${isCollected ? 'mark-pending' : 'mark-paid'}"
+                        data-inv-action="toggle"
+                        data-id="${inv.id}">
+                        ${isCollected ? '↺ Reactivar' : '✓ Cobrada'}
+                    </button>
+
+                    <button
+                        type="button"
+                        data-inv-action="edit"
+                        data-id="${inv.id}">
+                        Editar
+                    </button>
+
+                    <button
+                        type="button"
+                        data-inv-action="delete"
+                        data-id="${inv.id}">
+                        Eliminar
+                    </button>
+                </div>
+            </article>
+        `;
+    }).join('');
+}
+
+function renderKcdMembers() {
+    if (!kcdMembersList) return;
+
+    if (kcdMembers.length === 0) {
+        kcdMembersList.innerHTML = `<p class="empty-state">No hay miembros cargados en el equipo KCD.</p>`;
+        return;
+    }
+
+    kcdMembersList.innerHTML = kcdMembers.map(member => {
+        const info = getLevelInfo(member.nivel);
+        const daily = getDailyIncome(member.nivel);
+        const weekly = daily * 7;
+        const withdraw = getNextWithdrawInfo(member.nivel);
+        const notesHTML = member.notas
+            ? `<p class="product-notes">📝 ${escapeHTML(member.notas)}</p>`
+            : '';
+
+        return `
+            <article class="finance-card">
+                <div>
+                    <div class="finance-card-top">
+                        <h3>${escapeHTML(member.nombre)}</h3>
+                        <span class="level-badge level-${escapeHTML(member.nivel)}">${escapeHTML(member.nivel)}</span>
+                    </div>
+
+                    <div class="finance-meta-row">
+                        <span class="withdraw-badge ${withdraw.isToday ? 'is-today' : ''}">
+                            ${withdraw.isToday ? '🟢' : '📅'} ${escapeHTML(withdraw.badgeText)}
+                        </span>
+                    </div>
+
+                    <div class="kcd-member-stats">
+                        <div class="kcd-mini-box">
+                            <span>Por día (${info.tasksPerDay} × $${info.perTask})</span>
+                            <strong>${formatCurrency(daily)}</strong>
+                        </div>
+                        <div class="kcd-mini-box">
+                            <span>Semanal (7d)</span>
+                            <strong>${formatCurrency(weekly)}</strong>
+                        </div>
+                    </div>
+
+                    ${notesHTML}
+                </div>
+
+                <div class="kcd-card-actions">
+                    <button type="button" data-action-edit data-member-action="edit" data-id="${member.id}">
+                        Editar
+                    </button>
+                    <button type="button" data-action-delete data-member-action="delete" data-id="${member.id}">
+                        Eliminar
+                    </button>
+                </div>
+            </article>
+        `;
+    }).join('');
+}
+
+kcdInvPills?.addEventListener('click', event => {
+    const btn = event.target.closest('button[data-inv-filter]');
+    if (!btn) return;
+    kcdInvFilter = btn.dataset.invFilter;
+    kcdInvPills.querySelectorAll('.pill-btn').forEach(p => p.classList.toggle('active', p === btn));
+    renderKcdInvestments();
+});
+
+// =====================================
+// MODALES DE KCD (MIEMBRO E INVERSIÓN)
+// =====================================
+
+function openKcdMemberModal(member = null) {
+    kcdMemberForm.reset();
+    document.getElementById('kcd-member-modal-title').textContent =
+        member ? 'Editar miembro KCD' : 'Agregar miembro KCD';
+
+    document.getElementById('kcd-member-id').value = member?.id || '';
+    document.getElementById('kcd-member-name').value = member?.nombre || '';
+    document.getElementById('kcd-member-level').value = member?.nivel || 'P3';
+    document.getElementById('kcd-member-notes').value = member?.notas || '';
+
+    showError(document.getElementById('kcd-member-error'), '');
+    kcdMemberModal.classList.remove('hidden');
+}
+
+function closeKcdMemberModal() {
+    kcdMemberModal?.classList.add('hidden');
+}
+
+document.getElementById('add-kcd-member-btn')?.addEventListener('click', () => openKcdMemberModal());
+document.getElementById('close-kcd-member-modal')?.addEventListener('click', closeKcdMemberModal);
+kcdMemberModal?.addEventListener('click', event => {
+    if (event.target === kcdMemberModal) closeKcdMemberModal();
+});
+
+kcdMemberForm?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const id = document.getElementById('kcd-member-id').value;
+    const btn = document.getElementById('save-kcd-member-btn');
+
+    const payload = {
+        nombre: document.getElementById('kcd-member-name').value.trim(),
+        nivel: document.getElementById('kcd-member-level').value,
+        notas: document.getElementById('kcd-member-notes').value.trim()
+    };
+
+    btn.disabled = true;
+    try {
+        if (!payload.nombre) throw new Error('Ingresá el nombre.');
+
+        if (id) {
+            await updateKcdMember(Number(id), payload);
+            showToast('Miembro actualizado');
+        } else {
+            await addKcdMember(payload);
+            showToast('Miembro agregado');
+        }
+        closeKcdMemberModal();
+        await loadKcdData();
+    } catch (error) {
+        showError(document.getElementById('kcd-member-error'), error.message);
+    } finally {
+        btn.disabled = false;
+    }
+});
+
+kcdMembersList?.addEventListener('click', event => {
+    const btn = event.target.closest('button[data-member-action]');
+    if (!btn) return;
+    const id = Number(btn.dataset.id);
+    const member = kcdMembers.find(m => Number(m.id) === id);
+    if (!member) return;
+
+    if (btn.dataset.memberAction === 'edit') {
+        openKcdMemberModal(member);
+    } else if (btn.dataset.memberAction === 'delete') {
+        openConfirmModal('kcd-member', member);
+    }
+});
+
+function updateInvPreview() {
+    const preview = document.getElementById('kcd-inv-preview');
+    if (!preview) return;
+
+    const amount = Number(document.getElementById('kcd-inv-amount').value);
+    const days = Number(document.getElementById('kcd-inv-days').value);
+    const rate = Number(document.getElementById('kcd-inv-rate').value);
+    const start = document.getElementById('kcd-inv-start').value;
+
+    if (!amount || !days || !rate || !start) {
+        preview.innerHTML = `<span>Completá monto, plazo, % y fecha para ver el cálculo exacto.</span>`;
+        return;
+    }
+
+    const calc = calculateInvestment(amount, days, rate, start);
+    preview.innerHTML = `
+        <div>📅 Fecha de cobro (plazo + 1 día): <strong>${calc.payoutDateFormatted}</strong></div>
+        <div>💵 Ganancia diaria: <strong>${formatCurrency(calc.dailyGain)}</strong> · Ganancia total: <strong>${formatCurrency(calc.totalGain)}</strong></div>
+        <div>✅ Total a recibir: <strong>${formatCurrency(calc.totalReturn)}</strong></div>
+    `;
+}
+
+function openKcdInvModal(inv = null) {
+    kcdInvForm.reset();
+    const today = new Date();
+    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+    document.getElementById('kcd-inv-modal-title').textContent =
+        inv ? 'Editar inversión' : 'Nueva inversión';
+
+    document.getElementById('kcd-inv-id').value = inv?.id || '';
+    document.getElementById('kcd-inv-name').value = inv?.nombre || '';
+    document.getElementById('kcd-inv-amount').value = inv?.monto ?? '';
+    document.getElementById('kcd-inv-holder').value = inv?.titular || '';
+    document.getElementById('kcd-inv-days').value = inv?.plazo_dias ?? '';
+    document.getElementById('kcd-inv-rate').value = inv?.rendimiento_diario ?? '';
+    document.getElementById('kcd-inv-start').value = inv?.fecha_inicio || todayStr;
+    document.getElementById('kcd-inv-status').value = inv?.estado || 'activa';
+    document.getElementById('kcd-inv-notes').value = inv?.notas || '';
+
+    showError(document.getElementById('kcd-inv-error'), '');
+    updateInvPreview();
+    kcdInvModal.classList.remove('hidden');
+}
+
+function closeKcdInvModal() {
+    kcdInvModal?.classList.add('hidden');
+}
+
+document.getElementById('add-kcd-inv-btn')?.addEventListener('click', () => openKcdInvModal());
+document.getElementById('close-kcd-inv-modal')?.addEventListener('click', closeKcdInvModal);
+kcdInvModal?.addEventListener('click', event => {
+    if (event.target === kcdInvModal) closeKcdInvModal();
+});
+
+['kcd-inv-amount', 'kcd-inv-days', 'kcd-inv-rate', 'kcd-inv-start'].forEach(id => {
+    document.getElementById(id)?.addEventListener('input', updateInvPreview);
+});
+
+kcdInvForm?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const id = document.getElementById('kcd-inv-id').value;
+    const btn = document.getElementById('save-kcd-inv-btn');
+
+    const payload = {
+        nombre: document.getElementById('kcd-inv-name').value.trim(),
+        titular: document.getElementById('kcd-inv-holder').value.trim(),
+        monto: Number(document.getElementById('kcd-inv-amount').value),
+        plazo_dias: parseInt(document.getElementById('kcd-inv-days').value, 10),
+        rendimiento_diario: Number(document.getElementById('kcd-inv-rate').value),
+        fecha_inicio: document.getElementById('kcd-inv-start').value,
+        estado: document.getElementById('kcd-inv-status').value,
+        notas: document.getElementById('kcd-inv-notes').value.trim()
+    };
+
+    btn.disabled = true;
+    try {
+        if (!payload.nombre || !payload.fecha_inicio) {
+            throw new Error('Completá el nombre y la fecha de inversión.');
+        }
+        if (payload.monto <= 0 || payload.plazo_dias <= 0 || payload.rendimiento_diario <= 0) {
+            throw new Error('El monto, plazo y rendimiento deben ser mayores a 0.');
+        }
+
+        if (id) {
+            await updateKcdInvestment(Number(id), payload);
+            showToast('Inversión actualizada');
+        } else {
+            await addKcdInvestment(payload);
+            showToast('Inversión agregada');
+        }
+        closeKcdInvModal();
+        await loadKcdData();
+    } catch (error) {
+        showError(document.getElementById('kcd-inv-error'), error.message);
+    } finally {
+        btn.disabled = false;
+    }
+});
+
+kcdInvestmentsList?.addEventListener('click', async event => {
+    const btn = event.target.closest('button[data-inv-action]');
+    if (!btn) return;
+
+    const id = Number(btn.dataset.id);
+    const action = btn.dataset.invAction;
+    const inv = kcdInvestments.find(i => Number(i.id) === id);
+    if (!inv) return;
+
+    if (action === 'edit') {
+        openKcdInvModal(inv);
+        return;
+    }
+
+    if (action === 'delete') {
+        openConfirmModal('kcd-inv', inv);
+        return;
+    }
+
+    if (action === 'toggle') {
+        btn.disabled = true;
+        const nextStatus = inv.estado === 'cobrada' ? 'activa' : 'cobrada';
+        try {
+            await updateKcdInvestment(id, { estado: nextStatus });
+            showToast(nextStatus === 'cobrada' ? 'Inversión marcada como cobrada' : 'Inversión reactivada');
+            await loadKcdData();
+        } catch (error) {
+            console.error(error);
+            showToast('No se pudo actualizar la inversión');
+            btn.disabled = false;
+        }
+    }
+});
