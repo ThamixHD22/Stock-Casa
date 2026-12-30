@@ -2084,3 +2084,15 @@ textarea {
     color: var(--text-muted);
     margin-top: 3px;
 }
+
+
+.secondary-button.is-active-alert {
+    background: var(--warning-bg);
+    color: var(--warning);
+    border-color: var(--warning-border);
+}
+
+.holidays-list {
+    max-height: 260px;
+    overflow-y: auto;
+}
