@@ -378,6 +378,7 @@ textarea {
 .icon-button {
     width: 38px;
     height: 38px;
+    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
