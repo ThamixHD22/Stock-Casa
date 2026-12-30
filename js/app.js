@@ -1934,14 +1934,21 @@ function renderKcdSummary() {
             ? '¡Lista para cobrar!'
             : (earliest.daysRemaining === 1 ? 'Falta 1 día' : `Faltan ${earliest.daysRemaining} días`);
 
-        const names = sameDayInvs
-            .map(x => x.inv.titular ? `${x.inv.nombre} (${x.inv.titular})` : x.inv.nombre)
-            .join(' + ');
+        const namesHTML = sameDayInvs.map(x => {
+            const accent = x.inv.titular ? getMemberAccentByName(x.inv.titular, kcdMembers) : null;
+            const dot = accent
+                ? `<span class="proj-dot" style="background: ${accent.hex};"></span>`
+                : '';
+            const label = x.inv.titular
+                ? `${escapeHTML(x.inv.nombre)} (${escapeHTML(x.inv.titular)})`
+                : escapeHTML(x.inv.nombre);
+            return `<span class="next-payout-chip">${dot}<span>${label}</span></span>`;
+        }).join('');
 
-        document.getElementById('kcd-next-payout-name').textContent =
-            sameDayInvs.length > 1
-                ? `${earliest.payoutDateFormatted} · ${when} · ${sameDayInvs.length} inv.: ${names}`
-                : `${earliest.payoutDateFormatted} · ${when} · ${names}`;
+        document.getElementById('kcd-next-payout-name').innerHTML = `
+            <span class="next-payout-date-line">${earliest.payoutDateFormatted} · ${when}${sameDayInvs.length > 1 ? ` · ${sameDayInvs.length} inv.` : ''}</span>
+            <span class="next-payout-owners">${namesHTML}</span>
+        `;
     } else {
         document.getElementById('kcd-next-payout').textContent = '—';
         document.getElementById('kcd-next-payout-name').textContent = 'Sin fondos activos';
