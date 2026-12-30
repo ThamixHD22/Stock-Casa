@@ -1,0 +1,462 @@
+import { supabase } from './database.js';
+
+const MEMBERS_KEY = 'stockcasa-kcd-members-v1';
+const INVESTMENTS_KEY = 'stockcasa-kcd-investments-v1';
+
+let usingLocalMembers = false;
+let usingLocalInvestments = false;
+
+export const KCD_LEVELS = {
+    P1: {
+        label: 'P1',
+        perTask: 250,
+        tasksPerDay: 5,
+        withdrawDay: 1, // Lunes (0=Dom, 1=Lun, 2=Mar, 3=Mie, 4=Jue, 5=Vie, 6=Sab)
+        withdrawDayName: 'Lunes',
+        withdrawHours: '9:30 a 17:30'
+    },
+    P2: {
+        label: 'P2',
+        perTask: 480,
+        tasksPerDay: 10,
+        withdrawDay: 2, // Martes
+        withdrawDayName: 'Martes',
+        withdrawHours: '9:30 a 17:30'
+    },
+    P3: {
+        label: 'P3',
+        perTask: 800,
+        tasksPerDay: 20,
+        withdrawDay: 4, // Jueves
+        withdrawDayName: 'Jueves',
+        withdrawHours: '9:30 a 17:30'
+    }
+};
+
+const DEFAULT_MEMBERS = [
+    { nombre: 'Pablo', nivel: 'P3', notas: '' },
+    { nombre: 'Sandra', nivel: 'P3', notas: '' },
+    { nombre: 'Gusti', nivel: 'P3', notas: '' },
+    { nombre: 'Flor', nivel: 'P3', notas: '' },
+    { nombre: 'Enrique', nivel: 'P3', notas: '' },
+    { nombre: 'Micaela', nivel: 'P2', notas: '' },
+    { nombre: 'Silverio', nivel: 'P2', notas: '' }
+];
+
+export function isKcdUsingLocal() {
+    return usingLocalMembers || usingLocalInvestments;
+}
+
+function readLocal(key, fallback = []) {
+    try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+    } catch {
+        return fallback;
+    }
+}
+
+function writeLocal(key, data) {
+    localStorage.setItem(key, JSON.stringify(data));
+}
+
+function isTableOrPermissionError(error) {
+    if (!error) return false;
+    const msg = `${error.message || ''} ${error.details || ''} ${error.code || ''}`.toLowerCase();
+    return (
+        error.code === '42P01' ||
+        error.code === 'PGRST205' ||
+        error.code === '42501' ||
+        msg.includes('permission denied') ||
+        msg.includes('row-level security') ||
+        msg.includes('does not exist') ||
+        msg.includes('not found') ||
+        msg.includes('could not find')
+    );
+}
+
+// =====================================
+// CÁLCULOS DE NIVEL Y RETIROS
+// =====================================
+
+export function getLevelInfo(nivel) {
+    return KCD_LEVELS[nivel] || KCD_LEVELS.P2;
+}
+
+export function getDailyIncome(nivel) {
+    const info = getLevelInfo(nivel);
+    return info.perTask * info.tasksPerDay;
+}
+
+export function getNextWithdrawInfo(nivel) {
+    const info = getLevelInfo(nivel);
+    const now = new Date();
+    const todayDow = now.getDay();
+    const targetDow = info.withdrawDay;
+
+    let daysUntil = (targetDow - todayDow + 7) % 7;
+
+    const targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysUntil);
+    const dateLabel = targetDate.toLocaleDateString('es-AR', {
+        day: '2-digit',
+        month: '2-digit'
+    });
+
+    const currentMinutes = now.getHours() * 60 + now.getMinutes();
+    const openMinutes = 9 * 60 + 30;
+    const closeMinutes = 17 * 60 + 30;
+
+    if (daysUntil === 0) {
+        const isOpenNow = currentMinutes >= openMinutes && currentMinutes <= closeMinutes;
+        const isBeforeOpen = currentMinutes < openMinutes;
+        return {
+            isToday: true,
+            isOpenNow,
+            daysUntil: 0,
+            badgeText: isOpenNow
+                ? `RETIRO ABIERTO HOY · ${info.withdrawHours}`
+                : (isBeforeOpen
+                    ? `RETIRO HOY · ${info.withdrawHours}`
+                    : `Hoy ${info.withdrawDayName} (cerró 17:30)`),
+            subText: `${info.withdrawDayName} ${dateLabel}`
+        };
+    }
+
+    const dayWord = daysUntil === 1 ? 'Mañana' : `En ${daysUntil} días`;
+    return {
+        isToday: false,
+        isOpenNow: false,
+        daysUntil,
+        badgeText: `${dayWord} · ${info.withdrawDayName} ${dateLabel}`,
+        subText: info.withdrawHours
+    };
+}
+
+// =====================================
+// CÁLCULOS DE FONDOS DE INVERSIÓN
+// =====================================
+
+/**
+ * Calcula fecha de cobro (fecha_inicio + plazo + 1 día),
+ * ganancia diaria, ganancia total y monto total a recibir.
+ */
+export function calculateInvestment(capital, days, dailyRatePct, startDateStr) {
+    const cap = Number(capital) || 0;
+    const plazo = Math.max(1, parseInt(days, 10) || 1);
+    const rate = Number(dailyRatePct) || 0;
+
+    const dailyGain = cap * (rate / 100);
+    const totalGain = dailyGain * plazo;
+    const totalReturn = cap + totalGain;
+
+    let payoutDateStr = '';
+    let payoutDateFormatted = '—';
+    let daysRemaining = plazo + 1;
+    let progressPct = 0;
+    let isReady = false;
+
+    if (startDateStr) {
+        const [y, m, d] = startDateStr.split('-').map(Number);
+        const start = new Date(y, m - 1, d);
+        // Regla: fecha_inicio + plazo + 1 día
+        const payout = new Date(y, m - 1, d + plazo + 1);
+
+        const py = payout.getFullYear();
+        const pm = String(payout.getMonth() + 1).padStart(2, '0');
+        const pd = String(payout.getDate()).padStart(2, '0');
+        payoutDateStr = `${py}-${pm}-${pd}`;
+        payoutDateFormatted = payout.toLocaleDateString('es-AR', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric'
+        });
+
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        const totalSpanDays = plazo + 1;
+        const elapsedDays = Math.max(0, Math.round((today - start) / (1000 * 60 * 60 * 24)));
+        daysRemaining = Math.round((payout - today) / (1000 * 60 * 60 * 24));
+        progressPct = Math.min(100, Math.max(0, Math.round((elapsedDays / totalSpanDays) * 100)));
+        isReady = daysRemaining <= 0;
+    }
+
+    return {
+        capital: cap,
+        plazo,
+        rate,
+        dailyGain,
+        totalGain,
+        totalReturn,
+        payoutDateStr,
+        payoutDateFormatted,
+        daysRemaining,
+        progressPct,
+        isReady
+    };
+}
+
+// =====================================
+// CRUD MIEMBROS KCD
+// =====================================
+
+export async function getKcdMembers() {
+    const { data, error } = await supabase
+        .from('kcd_miembros')
+        .select('*')
+        .order('nivel', { ascending: false })
+        .order('nombre', { ascending: true });
+
+    if (error) {
+        if (isTableOrPermissionError(error)) {
+            usingLocalMembers = true;
+            let local = readLocal(MEMBERS_KEY, null);
+            if (!local) {
+                local = DEFAULT_MEMBERS.map((m, idx) => ({
+                    ...m,
+                    id: Date.now() + idx,
+                    creado_en: new Date().toISOString()
+                }));
+                writeLocal(MEMBERS_KEY, local);
+            }
+            return local;
+        }
+        throw error;
+    }
+
+    usingLocalMembers = false;
+
+    // Si la tabla existe en Supabase pero está vacía, sembrar los miembros iniciales una sola vez
+    if (!data || data.length === 0) {
+        const seeded = [];
+        for (const m of DEFAULT_MEMBERS) {
+            try {
+                const inserted = await addKcdMember(m);
+                seeded.push(inserted);
+            } catch {
+                // ignorar si falla alguno
+            }
+        }
+        return seeded;
+    }
+
+    return data;
+}
+
+export async function addKcdMember(member) {
+    if (usingLocalMembers) {
+        const all = readLocal(MEMBERS_KEY, []);
+        const created = {
+            ...member,
+            id: Date.now() + Math.floor(Math.random() * 1000),
+            creado_en: new Date().toISOString()
+        };
+        all.push(created);
+        writeLocal(MEMBERS_KEY, all);
+        return created;
+    }
+
+    const { data, error } = await supabase
+        .from('kcd_miembros')
+        .insert([member])
+        .select()
+        .single();
+
+    if (error) {
+        if (isTableOrPermissionError(error)) {
+            usingLocalMembers = true;
+            return addKcdMember(member);
+        }
+        throw error;
+    }
+
+    return data;
+}
+
+export async function updateKcdMember(id, changes) {
+    if (usingLocalMembers) {
+        const all = readLocal(MEMBERS_KEY, []);
+        const idx = all.findIndex(m => Number(m.id) === Number(id));
+        if (idx === -1) throw new Error('Miembro no encontrado');
+        all[idx] = { ...all[idx], ...changes };
+        writeLocal(MEMBERS_KEY, all);
+        return all[idx];
+    }
+
+    const { data, error } = await supabase
+        .from('kcd_miembros')
+        .update(changes)
+        .eq('id', id)
+        .select()
+        .single();
+
+    if (error) {
+        if (isTableOrPermissionError(error)) {
+            usingLocalMembers = true;
+            return updateKcdMember(id, changes);
+        }
+        throw error;
+    }
+
+    return data;
+}
+
+export async function deleteKcdMember(id) {
+    if (usingLocalMembers) {
+        const all = readLocal(MEMBERS_KEY, []).filter(m => Number(m.id) !== Number(id));
+        writeLocal(MEMBERS_KEY, all);
+        return;
+    }
+
+    const { error } = await supabase
+        .from('kcd_miembros')
+        .delete()
+        .eq('id', id);
+
+    if (error) {
+        if (isTableOrPermissionError(error)) {
+            usingLocalMembers = true;
+            return deleteKcdMember(id);
+        }
+        throw error;
+    }
+}
+
+// =====================================
+// CRUD FONDOS DE INVERSIÓN KCD
+// =====================================
+
+export async function getKcdInvestments() {
+    const { data, error } = await supabase
+        .from('kcd_inversiones')
+        .select('*')
+        .order('fecha_inicio', { ascending: false });
+
+    if (error) {
+        if (isTableOrPermissionError(error)) {
+            usingLocalInvestments = true;
+            return readLocal(INVESTMENTS_KEY, []);
+        }
+        throw error;
+    }
+
+    usingLocalInvestments = false;
+    return data || [];
+}
+
+export async function addKcdInvestment(inv) {
+    if (usingLocalInvestments) {
+        const all = readLocal(INVESTMENTS_KEY, []);
+        const created = {
+            ...inv,
+            id: Date.now() + Math.floor(Math.random() * 1000),
+            creado_en: new Date().toISOString()
+        };
+        all.unshift(created);
+        writeLocal(INVESTMENTS_KEY, all);
+        return created;
+    }
+
+    const { data, error } = await supabase
+        .from('kcd_inversiones')
+        .insert([inv])
+        .select()
+        .single();
+
+    if (error) {
+        if (isTableOrPermissionError(error)) {
+            usingLocalInvestments = true;
+            return addKcdInvestment(inv);
+        }
+        throw error;
+    }
+
+    return data;
+}
+
+export async function updateKcdInvestment(id, changes) {
+    if (usingLocalInvestments) {
+        const all = readLocal(INVESTMENTS_KEY, []);
+        const idx = all.findIndex(item => Number(item.id) === Number(id));
+        if (idx === -1) throw new Error('Inversión no encontrada');
+        all[idx] = { ...all[idx], ...changes };
+        writeLocal(INVESTMENTS_KEY, all);
+        return all[idx];
+    }
+
+    const { data, error } = await supabase
+        .from('kcd_inversiones')
+        .update(changes)
+        .eq('id', id)
+        .select()
+        .single();
+
+    if (error) {
+        if (isTableOrPermissionError(error)) {
+            usingLocalInvestments = true;
+            return updateKcdInvestment(id, changes);
+        }
+        throw error;
+    }
+
+    return data;
+}
+
+export async function deleteKcdInvestment(id) {
+    if (usingLocalInvestments) {
+        const all = readLocal(INVESTMENTS_KEY, []).filter(item => Number(item.id) !== Number(id));
+        writeLocal(INVESTMENTS_KEY, all);
+        return;
+    }
+
+    const { error } = await supabase
+        .from('kcd_inversiones')
+        .delete()
+        .eq('id', id);
+
+    if (error) {
+        if (isTableOrPermissionError(error)) {
+            usingLocalInvestments = true;
+            return deleteKcdInvestment(id);
+        }
+        throw error;
+    }
+}
+
+export const KCD_SQL = `CREATE TABLE IF NOT EXISTS public.kcd_miembros (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    nombre TEXT NOT NULL,
+    nivel TEXT NOT NULL DEFAULT 'P2',
+    notas TEXT DEFAULT '',
+    creado_en TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.kcd_inversiones (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    nombre TEXT NOT NULL,
+    titular TEXT DEFAULT '',
+    monto NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    plazo_dias INTEGER NOT NULL DEFAULT 1,
+    rendimiento_diario NUMERIC(8, 4) NOT NULL DEFAULT 0,
+    fecha_inicio DATE NOT NULL,
+    estado TEXT NOT NULL DEFAULT 'activa',
+    notas TEXT DEFAULT '',
+    creado_en TIMESTAMPTZ DEFAULT NOW()
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.kcd_miembros TO authenticated;
+GRANT USAGE, SELECT ON SEQUENCE public.kcd_miembros_id_seq TO authenticated;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.kcd_inversiones TO authenticated;
+GRANT USAGE, SELECT ON SEQUENCE public.kcd_inversiones_id_seq TO authenticated;
+
+ALTER TABLE public.kcd_miembros ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.kcd_inversiones ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Usuarios autenticados gestionan kcd_miembros" ON public.kcd_miembros;
+CREATE POLICY "Usuarios autenticados gestionan kcd_miembros"
+ON public.kcd_miembros FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Usuarios autenticados gestionan kcd_inversiones" ON public.kcd_inversiones;
+CREATE POLICY "Usuarios autenticados gestionan kcd_inversiones"
+ON public.kcd_inversiones FOR ALL TO authenticated USING (true) WITH CHECK (true);`;
