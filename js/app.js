@@ -90,6 +90,47 @@ let activeSection = 'inicio';
 let toastTimer = null;
 
 // =====================================
+// MODO ANDROID TV (?tv=1, SOLO LECTURA)
+// =====================================
+
+const tvQueryParam = new URLSearchParams(window.location.search).get('tv');
+const isTvMode = tvQueryParam === '1' || (tvQueryParam !== '0' && navigator.userAgent.includes('StockCasaTV'));
+const TV_SECTIONS = ['inicio', 'finanzas', 'kcd'];
+let realtimeChannel = null;
+let tvRefreshTimer = null;
+
+const tvLiveBadge = document.getElementById('tv-live-badge');
+const tvLiveText = document.getElementById('tv-live-text');
+const tvRemoteHint = document.getElementById('tv-remote-hint');
+
+function enforceTvReadOnlyFocus() {
+    if (!isTvMode || !appScreen) return;
+    appScreen.querySelectorAll('button, input, select, textarea, a, [tabindex]').forEach(el => {
+        if (el === themeToggle) {
+            el.setAttribute('tabindex', '0');
+            return;
+        }
+        el.setAttribute('tabindex', '-1');
+        if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') {
+            el.readOnly = true;
+            el.disabled = true;
+        }
+    });
+}
+
+if (isTvMode) {
+    document.body.classList.add('tv-mode');
+    tvLiveBadge?.classList.remove('hidden');
+    tvRemoteHint?.classList.remove('hidden');
+
+    if (appScreen) {
+        enforceTvReadOnlyFocus();
+        const tvObserver = new MutationObserver(() => enforceTvReadOnlyFocus());
+        tvObserver.observe(appScreen, { childList: true, subtree: true });
+    }
+}
+
+// =====================================
 // TEMA (OSCURO / CLARO)
 // =====================================
 
@@ -689,6 +730,7 @@ if (statShoppingCard) {
 // =====================================
 
 function openProductModal(product = null) {
+    if (isTvMode) return;
     productForm.reset();
 
     document.getElementById('modal-title').textContent =
@@ -715,6 +757,7 @@ function closeProductModal() {
 }
 
 function openConfirmModal(type, item) {
+    if (isTvMode) return;
     pendingDelete = { type, id: item.id };
     let label = `"${item.nombre}" del inventario`;
     if (type === 'finance') label = `el pago "${item.nombre}"`;
@@ -973,6 +1016,45 @@ document.addEventListener('keydown', event => {
         closeKcdHolidaysModal();
         closeKcdWithdrawModal();
         closeConfirmModal();
+        return;
+    }
+
+    if (!isTvMode) return;
+    if (!loginScreen.classList.contains('hidden')) return;
+
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+    const onThemeToggle = document.activeElement === themeToggle;
+
+    if (event.key === 'ArrowRight' || event.key === 'MediaTrackNext') {
+        event.preventDefault();
+        if (onThemeToggle) themeToggle?.blur();
+        const idx = TV_SECTIONS.indexOf(activeSection);
+        const nextSection = TV_SECTIONS[(idx + 1) % TV_SECTIONS.length];
+        switchSection(nextSection);
+    } else if (event.key === 'ArrowLeft' || event.key === 'MediaTrackPrevious') {
+        event.preventDefault();
+        if (onThemeToggle) themeToggle?.blur();
+        const idx = TV_SECTIONS.indexOf(activeSection);
+        const prevSection = TV_SECTIONS[(idx - 1 + TV_SECTIONS.length) % TV_SECTIONS.length];
+        switchSection(prevSection);
+    } else if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        if (onThemeToggle) {
+            themeToggle?.blur();
+        }
+        window.scrollBy({ top: 260, behavior: 'smooth' });
+    } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (window.scrollY <= 5 && themeToggle) {
+            themeToggle.focus();
+            return;
+        }
+        window.scrollBy({ top: -260, behavior: 'smooth' });
+    } else if ((event.key === 'Enter' || event.key === 'NumpadEnter') && onThemeToggle) {
+        event.preventDefault();
+        themeToggle?.click();
     }
 });
 
@@ -1006,7 +1088,7 @@ if (financeMonthInput && !financeMonthInput.value) {
 }
 
 function checkFinanzasLock() {
-    const unlocked = sessionStorage.getItem('stockcasa-finanzas-auth') === 'true';
+    const unlocked = isTvMode || sessionStorage.getItem('stockcasa-finanzas-auth') === 'true';
     finanzasLock?.classList.toggle('hidden', unlocked);
     finanzasContent?.classList.toggle('hidden', !unlocked);
 
@@ -1285,6 +1367,7 @@ function renderFinanceChart() {
 }
 
 function openFinanceModal(item = null) {
+    if (isTvMode) return;
     financeForm.reset();
 
     const selectedMonth = financeMonthInput?.value || getCurrentYearMonth();
@@ -1531,6 +1614,72 @@ logoutButton.addEventListener('click', async () => {
 // CONTROLAR SESIÓN
 // =====================================
 
+function setTvLiveStatus(connected) {
+    if (!tvLiveBadge || !tvLiveText) return;
+    tvLiveBadge.classList.toggle('reconnecting', !connected);
+    tvLiveText.textContent = connected ? 'TV · EN VIVO' : 'TV · SINCRONIZANDO';
+}
+
+function setupRealtimeSync() {
+    if (realtimeChannel) return;
+
+    let productsDebounce = null;
+    let categoriesDebounce = null;
+    let financesDebounce = null;
+    let kcdDebounce = null;
+
+    const scheduleReload = (timerRef, fn) => {
+        clearTimeout(timerRef);
+        return setTimeout(() => {
+            fn().catch(err => console.warn('Error en sincronización Realtime:', err));
+        }, 250);
+    };
+
+    realtimeChannel = supabase
+        .channel('stockcasa-realtime-sync')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'productos' }, () => {
+            productsDebounce = scheduleReload(productsDebounce, loadProducts);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'categorias' }, () => {
+            categoriesDebounce = scheduleReload(categoriesDebounce, async () => {
+                await loadCategories();
+                await loadProducts();
+            });
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'finanzas' }, () => {
+            financesDebounce = scheduleReload(financesDebounce, loadFinances);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'kcd_miembros' }, () => {
+            kcdDebounce = scheduleReload(kcdDebounce, loadKcdData);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'kcd_inversiones' }, () => {
+            kcdDebounce = scheduleReload(kcdDebounce, loadKcdData);
+        })
+        .subscribe(status => {
+            setTvLiveStatus(status === 'SUBSCRIBED');
+        });
+
+    if (isTvMode && !tvRefreshTimer) {
+        tvRefreshTimer = setInterval(() => {
+            loadCategories().then(loadProducts).catch(() => {});
+            loadFinances().catch(() => {});
+            loadKcdData().catch(() => {});
+        }, 30000);
+    }
+}
+
+function teardownRealtimeSync() {
+    if (realtimeChannel) {
+        supabase.removeChannel(realtimeChannel);
+        realtimeChannel = null;
+    }
+    if (tvRefreshTimer) {
+        clearInterval(tvRefreshTimer);
+        tvRefreshTimer = null;
+    }
+    setTvLiveStatus(false);
+}
+
 supabase.auth.onAuthStateChange((event, session) => {
     showApp(!!session);
 
@@ -1543,11 +1692,17 @@ supabase.auth.onAuthStateChange((event, session) => {
             try {
                 await loadCategories();
                 await loadProducts();
+                if (isTvMode) {
+                    await Promise.allSettled([loadFinances(), loadKcdData()]);
+                }
+                setupRealtimeSync();
             } catch (error) {
                 console.error(error);
                 showToast('Error al iniciar StockCasa');
             }
         }, 0);
+    } else {
+        teardownRealtimeSync();
     }
 });
 
@@ -1994,6 +2149,7 @@ kcdInvPills?.addEventListener('click', event => {
 // =====================================
 
 function openKcdMemberModal(member = null) {
+    if (isTvMode) return;
     kcdMemberForm.reset();
     document.getElementById('kcd-member-modal-title').textContent =
         member ? 'Editar miembro KCD' : 'Agregar miembro KCD';
@@ -2104,6 +2260,7 @@ function updateInvPreview() {
 }
 
 function openKcdInvModal(inv = null) {
+    if (isTvMode) return;
     kcdInvForm.reset();
     const today = new Date();
     const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
@@ -2293,6 +2450,7 @@ function renderKcdHolidaysList() {
 }
 
 function openKcdHolidaysModal() {
+    if (isTvMode) return;
     const dateInput = document.getElementById('kcd-holiday-date');
     if (dateInput && !dateInput.value) dateInput.value = getTodayIso();
     renderKcdHolidaysList();
@@ -2409,6 +2567,7 @@ function updateWithdrawPreview() {
 }
 
 function openKcdWithdrawModal(member) {
+    if (isTvMode) return;
     const balance = Number(member.saldo_actual) || 0;
     const availableTiers = KCD_WITHDRAW_TIERS.filter(t => t <= balance);
 
